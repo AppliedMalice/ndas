@@ -257,7 +257,7 @@
         through the cyclic redundancy check instead. JS8Call computes the
         12-bit check and then exclusive-ORs it with the constant 42 (decimal)
         before transmission and before comparison on receipt. A J-NATIVE frame
-        uses a different constant, denoted JS8-NDAS-MASK, in place of 42, so
+        uses a different constant, JS8-NDAS-MASK, in place of 42, so
         an unmodified JS8Call finds that the check fails and discards the frame
         silently, exactly as it discards noise. A J-NATIVE receiver decodes each
         candidate once and tests the check against both constants: a match with
@@ -266,16 +266,22 @@
         than one, of passing a check, which doubles the small residual error
         rate discussed in <xref target="waveform"/>; it costs no payload.</t>
 
+        <t>JS8-NDAS-MASK is 0x5A5 (1445 decimal). Any 12-bit value other
+        than 42 and 0 would serve equally well against random errors; this
+        one differs from 42 in seven of its twelve bit positions.
+        Implementations of J-NATIVE MUST use 0x5A5 and MUST NOT use 42.</t>
+
         <t>In a J-NATIVE frame all 72 bits of the message field are opaque to
         JS8 and are interpreted as specified in <xref target="burst"/>. The
-        three transmission-type bits MUST be sent as zero and MUST be ignored
-        on receipt; they are reserved for future use.</t>
-
-        <t>JS8-NDAS-MASK is a placeholder, not an assigned value; see
-        <xref target="iana"/>. Until a value is agreed, implementations of
-        J-NATIVE MUST be configurable with the value to use, MUST NOT use 42,
-        and SHOULD be operated only on a pre-arranged frequency agreed with the
-        other station.</t>
+        three transmission-type bits carry an unsigned integer from 0 to 7
+        in information bits 72, 73 and 74, most significant bit first. Those
+        are the positions in which JS8Call places the low three bits of its
+        frame type, so the bit of weight 4 is where JS8Call sends its data
+        flag, the bit of weight 2 its last-frame flag, and the bit of weight
+        1 its first-frame flag (function encode in JS8.cpp). In the frame
+        bearing E of <xref target="burst"/> the integer is the length of the
+        final segment minus one; in every other frame it MUST be zero, and a
+        receiver MUST discard the burst if it is not.</t>
 
         <t>The payload available to NDAS is therefore 72 bits, nine octets, per
         frame.</t>
@@ -323,14 +329,18 @@
       </dl>
 
       <t>The remaining eight octets carry a segment of the NDAS PDU. All
-      segments except the last are exactly eight octets. The last segment is one
-      to eight octets, and its length is not transmitted: because the NDAS PDU
-      length is determinable from the PDU itself -- the header gives the type,
-      the type gives the frame check sequence width, and for data PDUs the
-      payload length follows from the compression rule or the IP header -- the
-      receiver knows where the PDU ends and treats any trailing octets of the
-      final frame as padding. Padding octets MUST be zero and a receiver MUST
-      discard the burst if they are not.</t>
+      segments except the last are exactly eight octets. The last segment is
+      one to eight octets, and its length minus one is carried in the
+      transmission-type bits of the frame bearing E
+      (<xref target="frame-types"/>), which are zero in every other frame.
+      The PDU length is therefore eight times the INDEX of the frame bearing
+      E, plus the length of the last segment. It has to be transmitted:
+      with the NDAS frame check sequence omitted, as J-NATIVE omits it,
+      the length of a compressed PDU or of a fragment cannot be recovered
+      from the PDU itself, since a trailing zero octet of payload looks
+      exactly like padding. Octets of the final frame after the last segment
+      are padding; they MUST be zero and a receiver MUST discard the burst
+      if they are not.</t>
 
       <t>A receiver reassembles a burst when it has received frames with the
       same BID at every index from 0 to the index of the frame bearing E, with
@@ -471,12 +481,18 @@
           <t>so that the character at index i carries the value i. J, Q, X and Z
           are removed because JS8's text encoding is a frequency-weighted
           variable-length code and those four are the least frequent letters of
-          English, so they occupy the longest codes. This is a heuristic, not a
-          measurement, and is weaker than it looks: at Normal speed JS8Call
+          English, so they occupy the longest codes. This is a heuristic, and
+          is weaker than it looks: at Normal speed JS8Call
           packs each data frame with whichever of its Huffman code and its
           dense code fits more characters, and at the other speeds it uses the
           dense code alone <xref target="JS8CALL"/>, so the cost of a character
-          depends on the speed; see <xref target="calibration"/>.</t>
+          depends on the speed. In the Huffman code of
+          <xref target="JS8CALL"/>, J, Q, X and Z cost 7 bits, as do several
+          retained characters, and the digits 4 and 6 to 9 cost 8; in the
+          dense code, every character of the alphabet except A, E, I, N, O, S
+          and T costs 9 bits unless it is part of a word in the code's
+          dictionary. See <xref target="calibration"/> and
+          <xref target="j-api-cost"/>.</t>
 
           <t>The encoded text is prefixed with the two characters
           <tt>ND</tt> and sent as a JS8Call directed message to the peer's call
@@ -554,7 +570,9 @@
 
           <t>The default alphabet of <xref target="j-api-encoding"/> is chosen
           by inference from English letter frequency, not by measuring JS8's
-          encoder. Implementations SHOULD provide a calibration procedure
+          encoder, and an encoder other than that of
+          <xref target="JS8CALL"/> may rank characters differently.
+          Implementations SHOULD provide a calibration procedure
           that measures the real cost, as follows: for each candidate character,
           submit to JS8Call a message consisting of the two-character prefix
           followed by that character repeated enough times to require several
@@ -573,24 +591,59 @@
 
         <section anchor="j-api-cost"><name>The Cost of J-API</name>
 
-          <t>J-API is slower than J-NATIVE by a factor of roughly 1.7 to 2.5,
-          and the loss comes from three places. First, five payload bits are
-          carried in one text character, and a text character costs between
-          2.5 and 14 bits of frame budget in JS8's variable-length encoding;
-          even at the favourable end this is a loss. Second, a JS8Call directed
-          message carries the sender's call sign, which costs part of the first
-          frame. Third, the two-character prefix costs ten bits of frame budget
-          per PDU.</t>
+          <t>J-API is slower than J-NATIVE, and the loss comes from three
+          places. First, the call signs travel in a frame of their own:
+          JS8Call packs <tt>&lt;peercall&gt;</tt> and the following space as
+          a directed frame, carrying both call signs and the command "space"
+          (free text), and the PDU text begins in the second frame. A
+          compound call sign at either end makes that two frames. Second,
+          five payload bits are carried in one text character, and a
+          character of the default alphabet costs 3 to 8 bits in JS8Call's
+          Huffman code, and 5 or 9 bits in its dense code unless it is part of
+          a dictionary word; each data frame also loses at least one bit to
+          padding, and at Normal two more to a code selector. Third, the
+          two-character prefix costs 11 bits of Huffman code or 14 of dense
+          code per PDU.</t>
 
-          <t>The honest estimate, pending measurement, is that a J-API link
-          delivers 40 to 60 percent of the corresponding J-NATIVE goodput: on
-          the order of 1.7 to 2.6 bit/s at Normal speed. Implementations SHOULD
-          report measured goodput to the operator rather than a computed figure,
-          and <xref target="open-issues"/> records that the figures in this
-          section need replacing with measurements.</t>
+          <t>The figures below were computed, not measured on air: the text
+          packing of <xref target="JS8CALL"/> (buildMessageFrames,
+          packDataMessage and packFastDataMessage in varicode.cpp, and the
+          dense code of jsc.cpp) was applied to the J-API text of 1000
+          random PDUs of each size, uniformly distributed, with a
+          non-compound call sign at each end. Because the dense code
+          matches words of its dictionary, the count depends on the content
+          of the PDU; the table gives the mean and, in parentheses, the
+          range.</t>
+
+          <table anchor="tbl-api-frames">
+            <name>JS8 frames per PDU, J-NATIVE and J-API, computed with the encoder of JS8Call v2.3.1</name>
+            <thead>
+              <tr><th align="right">PDU</th><th align="right">J-NATIVE</th>
+                  <th align="right">J-API, Normal</th>
+                  <th align="right">J-API, other speeds</th></tr>
+            </thead>
+            <tbody>
+              <tr><td align="right">15 octets</td><td align="right">2</td><td align="right">4.0 (3-4)</td><td align="right">4.2 (4-5)</td></tr>
+              <tr><td align="right">22 octets</td><td align="right">3</td><td align="right">5.0 (4-5)</td><td align="right">5.8 (5-6)</td></tr>
+              <tr><td align="right">66 octets</td><td align="right">9</td><td align="right">11.5 (11-12)</td><td align="right">13.8 (13-15)</td></tr>
+              <tr><td align="right">128 octets</td><td align="right">16</td><td align="right">20.8 (20-22)</td><td align="right">25.2 (23-27)</td></tr>
+            </tbody>
+          </table>
+
+          <t>For a full 128-octet PDU, transmitting in consecutive slots,
+          J-API therefore delivers 3.28 bit/s at Normal, 77 percent of the
+          4.27 bit/s of J-NATIVE, because at Normal JS8Call chooses the better
+          of its two codes for each frame. At the other speeds it uses the
+          dense code alone and J-API delivers 63 percent of J-NATIVE: 1.35
+          bit/s at Slow, 4.06 at Fast, 6.76 at JS8 40 and 10.14 at JS8 60.
+          Short PDUs fare worse, because the directed frame is a fixed cost: a
+          PDU that fits one J-NATIVE frame takes two or three J-API frames.
+          The figures hold for that release only, since the text encoder is
+          a property of the application (<xref target="calibration"/>), and
+          implementations SHOULD report measured goodput to the operator.</t>
 
           <t>What J-API buys for that is substantial and should not be
-          dismissed: no modem to write, no check constant to agree, full
+          dismissed: no modem to write, full
           interoperability with the JS8Call ecosystem including its message
           relaying and store-and-forward inbox, and an operator interface that
           an experienced JS8 operator already understands. For a first
@@ -635,15 +688,20 @@
         4.27 bit/s of <xref target="tbl-goodput"/>, even while the reverse
         direction is idle. This is a real cost and is the principal
         disadvantage of a slotted bearer for IP carriage.</li>
-        <li>A station MAY transmit in a slot allocated to its peer if the peer
-        has signalled that it has nothing to send. No mechanism for that signal
-        is defined in this revision; see <xref target="open-issues"/>.</li>
-        <li>On a link where one station is a gateway serving mostly inbound
-        traffic, the operator SHOULD consider an asymmetric arrangement in which
-        the busy station takes three of every four slots, configured
-        identically at both ends, subject to the duty-cycle limit discussed in
-        <xref target="open-issues"/>. This document does not define a way to
-        negotiate it.</li>
+        <li>There is no mechanism by which a station yields its slots to a
+        peer with a backlog. Each station owns its slots, and a station with
+        nothing to send leaves its own slot empty. Allocations other than
+        even/odd, such as giving a busy gateway three slots in four, are
+        out of scope of this document.</li>
+        <li>A station that transmits in every one of its own slots is on the
+        air for its transmit time in every two slot periods: 42 percent of
+        wall-clock time at Slow and Normal, 40 percent at Fast, 33 percent at
+        JS8 40 and 32 percent at JS8 60 (<xref target="tbl-speeds"/>). That
+        is within the default 50 percent duty-cycle cap of the "Channel
+        Access" section of <xref target="I-D.pesce-ndas-morse"/>, which
+        therefore does not constrain a J-NATIVE link at its default. Where a
+        lower cap is configured, a station MUST enforce it by leaving some of
+        its own slots unused.</li>
         <li>Where more than two stations share a frequency, slot discipline
         between links is not defined and collisions will occur. JS8's signal
         subtraction and multiple-decode capability recovers some of them. A
@@ -703,7 +761,21 @@
         at least one slot period before submitting, so that the peer has
         returned to receive.</li>
         <li>It MUST NOT submit a message while its own previous message is
-        still being transmitted, as indicated by <tt>RIG.PTT</tt> events.</li>
+        still being transmitted, as indicated by <tt>RIG.PTT</tt> events.
+        An implementation that observes no <tt>RIG.PTT</tt> event for a
+        message MUST assume that the message occupies F = 1 + ceil(C / 6)
+        consecutive slots from the first slot boundary after submission,
+        where C is the number of characters after the peer's call sign and
+        the space, and that its transmission completed one slot period after
+        the last of them: (F + 2) slot periods after the start of the slot
+        in which it was submitted. For the default alphabet F is never less
+        than the frame counts computed in <xref target="j-api-cost"/>. The
+        same completion time applies to any timer that starts at the end of
+        a transmission.</li>
+        <li>The duty-cycle cap applies to the frames of a message, which
+        JS8Call sends in consecutive slots; an implementation MUST NOT submit
+        a message whose transmit time would exceed it, counting F frames as
+        in the previous item.</li>
         <li>Before each submission it MUST apply the channel-acquisition step
         above, treating <tt>RX.ACTIVITY</tt> and <tt>RX.SPOT</tt> events from
         stations other than its peer, within the passband the link uses, as a
@@ -870,15 +942,10 @@
       mapping.</t>
 
       <t>This document requests no other IANA action. The check constant
-      denoted JS8-NDAS-MASK in <xref target="frame-types"/> is not an
-      IANA-administered value, and JS8 has no registry from which it could be
-      assigned. This document can be published with it unassigned, in which
-      case J-NATIVE uses a value configured identically at both ends of a
-      link, as <xref target="frame-types"/> already requires. If a value has
-      been agreed with the maintainers of <xref target="JS8CALL"/> by the time
-      of publication, so that no future JS8 variant will use it, the RFC
-      Editor is asked to substitute it for JS8-NDAS-MASK; otherwise the
-      placeholder and the configuration requirement stand.</t>
+      JS8-NDAS-MASK is fixed by this document as 0x5A5
+      (<xref target="frame-types"/>). It is not an IANA-administered value,
+      and JS8 has no registry from which it could be assigned, so no registry
+      is needed.</t>
 
     </section>
 
@@ -970,53 +1037,7 @@
 
     <section anchor="open-issues" removeInRFC="true"><name>Open Issues</name>
 
-      <ol spacing="normal">
-        <li>An earlier revision asked the JS8Call maintainers for a frame type
-        value for NDAS frames. The JS8Call source shows that no such value
-        exists: every frame type and every transmission-type flag value is in
-        use, and JS8Call displays frames it cannot interpret rather than
-        discarding them (<xref target="frame-types"/>). This revision instead
-        distinguishes NDAS frames by the constant with which the check is
-        exclusive-ORed, which needs no change to JS8Call and costs no payload.
-        That is a new design and has not been implemented or tested against
-        a running JS8Call. A value for JS8-NDAS-MASK should be proposed to the
-        JS8Call maintainers once a J-NATIVE implementation exists, not
-        before.</li>
-        <li>Every throughput figure for J-API in
-        <xref target="j-api-cost"/> is still an estimate derived from the
-        published description of JS8's text encoder, not a measurement. The
-        reference implementation includes a simulated JS8Call that models slot
-        timing, frame counting and per-frame loss, and it charges a flat six
-        bits per text character because it does not have JS8's Huffman table.
-        That is enough to exercise the mapping end to end and not enough to
-        produce a throughput figure. Measuring the real encoder -- by
-        submitting calibration strings to a running JS8Call and counting the
-        frames it produces, which is the procedure
-        <xref target="calibration"/> already specifies for alphabet selection
-        -- is the next thing that should happen to this document.</li>
-        <li>No mechanism exists for a station to yield its slots to a peer with
-        a backlog (<xref target="slots"/>). The burst header has no spare
-        bits, but the three transmission-type bits of a J-NATIVE frame, which
-        this revision reserves, could carry such a signal without changing
-        it.</li>
-        <li>The interaction between the NDAS duty-cycle cap and JS8's inherent
-        63 to 84 percent per-slot duty cycle is not fully analyzed. A station
-        transmitting in every one of its allocated slots under the even/odd
-        allocation is at 42 percent of wall-clock time at Slow and Normal, and
-        less at the faster speeds, under the NDAS default of 50 percent. In a
-        three-of-four-slot asymmetric arrangement the busy station would be
-        at 63 percent at Slow and Normal and 59 percent at Fast, exceeding
-        it, and at 49 and 47 percent at JS8 40 and JS8 60, just within it.
-        The cap should probably be expressed in terms of slots rather than
-        time.</li>
-        <li>Whether a J-API implementation can reliably detect its own
-        transmissions completing, which the ARQ timers and the turn-taking of
-        <xref target="slots"/> need, is unverified. The JS8Call source emits
-        <tt>RIG.PTT</tt> and <tt>TX.FRAME</tt> events as it transmits, and
-        <xref target="JS8CALL-IMPROVED"/> adds a query for the depth of the
-        transmit queue, but their reliability for this purpose has not been
-        tested.</li>
-      </ol>
+      <t>There are no open issues in this revision.</t>
 
     </section>
 
@@ -1127,24 +1148,43 @@
       <ul spacing="normal">
         <li>a J-API client speaking the newline-delimited JSON interface over
         TCP, with reconnection, the one-message queue bound of
-        <xref target="j-api-interface"/>, and the base-32 codec of
-        <xref target="j-api-encoding"/>;</li>
+        <xref target="j-api-interface"/>, the base-32 codec of
+        <xref target="j-api-encoding"/>, and the completion fallback of
+        <xref target="slots"/>;</li>
         <li>the alphabet calibration harness of
         <xref target="calibration"/>;</li>
         <li>a simulated JS8Call that speaks the same JSON interface and models
         slot timing, frame counts and loss, so that the mapping can be tested
-        end to end without JS8Call, without a radio and without a licence;</li>
-        <li>the burst segmentation layer of <xref target="burst"/>, which is
-        shared between the two profiles;</li>
-        <li>a partial J-NATIVE implementation: the burst layer and the frame
-        payload format are complete, and the LDPC(174,87) codec is not. The
+        end to end without JS8Call, without a radio and without a licence. It
+        does not embed JS8Call's text encoder: it charges one directed frame
+        and then a fixed number of characters per data frame, conservative
+        figures derived from the computation of
+        <xref target="j-api-cost"/>;</li>
+        <li>the burst segmentation layer of <xref target="burst"/>, including
+        the final-segment length in the transmission-type bits;</li>
+        <li>a partial J-NATIVE implementation: the burst layer, the frame
+        payload format and the check with JS8-NDAS-MASK set to 0x5A5 are
+        complete, and the LDPC(174,87) codec is not. The
         parity table is published in the source of <xref target="JS8CALL"/>
         (JS8.cpp), and the implementation is intended to read it from a
         source tree at build time rather than embed a copy. Until that is
-        wired up, J-NATIVE can be exercised only against the loopback harness,
-        which does not yet implement the check constant of
-        <xref target="frame-types"/>.</li>
+        wired up, J-NATIVE can be exercised only against a simulated channel,
+        which implements the check constant of
+        <xref target="frame-types"/> and the slot discipline of
+        <xref target="slots"/>. Over that channel, two NDAS engines exchange
+        compressed and fragmented datagrams, including ones whose PDUs end in
+        zero octets, with the NDAS frame check sequence omitted.</li>
       </ul>
+
+      <t>Neither profile has been tested against a running JS8Call or on the
+      air. In particular, J-NATIVE frames have not been checked against
+      JS8Call's own decoder; whether <tt>RIG.PTT</tt> and <tt>TX.FRAME</tt>
+      events reliably mark the completion of a J-API transmission, which
+      <xref target="slots"/> relies on when they are present, is unverified;
+      and the J-API frame counts of <xref target="j-api-cost"/> are computed
+      from the JS8Call source, not counted from a running JS8Call. The
+      JS8Call maintainers have not yet been told of the value of
+      JS8-NDAS-MASK, and will be as a courtesy.</t>
 
       <t>The implementation is not part of this specification and where they
       disagree, this document governs.</t>

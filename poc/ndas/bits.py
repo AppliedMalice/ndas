@@ -36,8 +36,8 @@ def bits_to_octets_lossy(bits: Sequence[int]) -> tuple[bytes, List[int]]:
     """Split a bit string into whole octets and the trailing padding bits.
 
     This implements the length-inference rule shared by the Morse mapping
-    (draft-pesce-ndas-morse-00 Section 5.3) and the JTTY mapping
-    (draft-pesce-ndas-jtty-00 Section 4.1): the PDU is the first
+    (draft-pesce-ndas-morse-00, "Bit Packing, Length, and Padding") and the
+    JTTY mapping (draft-pesce-ndas-jtty-00, "Principle"): the PDU is the first
     floor(n/8) octets and the remainder is padding that must be zero.
     """
     whole = (len(bits) // 8) * 8

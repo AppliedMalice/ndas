@@ -1,9 +1,10 @@
-"""Minimal IPv4, IPv6, UDP, TCP and ICMPv6 header handling.
+"""Minimal IPv4, UDP, TCP and ICMP Echo header handling.
 
-Only what the compression rules of draft-pesce-ndas-morse-00 Appendix C need.
-Deliberately not a general-purpose packet library: it parses the fixed headers,
-rejects anything with options or extension headers, and computes the three
-checksums the decompressor must restore.
+Only what the compression rules of draft-pesce-ndas-morse-00 ("Mandatory
+Compression Rules" appendix) need.  The document set carries IPv4 only (its
+"Scope and Non-Goals" section), so there is no IPv6 here.  Deliberately not a
+general-purpose packet library: it parses the fixed headers, rejects anything
+with options, and computes the checksums the decompressor must restore.
 """
 
 from __future__ import annotations
@@ -11,9 +12,8 @@ from __future__ import annotations
 import ipaddress
 import struct
 from dataclasses import dataclass
-from typing import Optional
 
-PROTO_TCP, PROTO_UDP, PROTO_ICMPV6 = 6, 17, 58
+PROTO_ICMP, PROTO_TCP, PROTO_UDP = 1, 6, 17
 
 
 def ones_complement_sum(data: bytes) -> int:
@@ -69,43 +69,6 @@ class IPv4:
         return h[:10] + checksum(h).to_bytes(2, "big") + h[12:]
 
 
-@dataclass
-class IPv6:
-    traffic_class: int
-    flow_label: int
-    payload_length: int
-    next_header: int
-    hop_limit: int
-    src: bytes
-    dst: bytes
-
-    HDR_LEN = 40
-
-    @classmethod
-    def parse(cls, pkt: bytes) -> "IPv6":
-        if len(pkt) < cls.HDR_LEN:
-            raise ValueError("IPv6 packet shorter than its header")
-        w0 = int.from_bytes(pkt[0:4], "big")
-        if (w0 >> 28) != 6:
-            raise ValueError("not IPv6")
-        tc = (w0 >> 20) & 0xFF
-        flow = w0 & 0xFFFFF
-        plen, nh, hlim = struct.unpack("!HBB", pkt[4:8])
-        return cls(tc, flow, plen, nh, hlim, pkt[8:24], pkt[24:40])
-
-    def build(self) -> bytes:
-        w0 = (6 << 28) | (self.traffic_class << 20) | self.flow_label
-        return (w0.to_bytes(4, "big")
-                + struct.pack("!HBB", self.payload_length,
-                              self.next_header, self.hop_limit)
-                + self.src + self.dst)
-
-    def pseudo_header(self, upper_len: int, proto: int) -> bytes:
-        return (self.src + self.dst
-                + upper_len.to_bytes(4, "big")
-                + b"\x00\x00\x00" + bytes([proto]))
-
-
 def ipv4_pseudo_header(src: bytes, dst: bytes, proto: int,
                        upper_len: int) -> bytes:
     return src + dst + bytes([0, proto]) + upper_len.to_bytes(2, "big")
@@ -127,12 +90,13 @@ class UDP:
         sport, dport, length, _csum = struct.unpack("!HHHH", seg[:8])
         return cls(sport, dport, length, seg[8:])
 
-    def build(self, pseudo: bytes, force_nonzero: bool = False) -> bytes:
+    def build(self, pseudo: bytes) -> bytes:
         h = struct.pack("!HHHH", self.sport, self.dport,
                         self.HDR_LEN + len(self.payload), 0)
         c = checksum(pseudo + h + self.payload)
-        if c == 0 and force_nonzero:
-            # RFC 768 / RFC 8200: a computed zero is transmitted as 0xFFFF.
+        if c == 0:
+            # RFC 768: a computed zero is transmitted as all ones, because an
+            # all-zero field means "no checksum".
             c = 0xFFFF
         return h[:6] + c.to_bytes(2, "big") + self.payload
 
@@ -171,35 +135,41 @@ class TCP:
 
 
 @dataclass
-class ICMPv6Echo:
-    type: int           # 128 request, 129 reply
+class ICMPEcho:
+    """ICMP Echo (type 8) or Echo Reply (type 0), RFC 792.
+
+    The ICMP checksum covers the ICMP message alone; there is no
+    pseudo-header.
+    """
+    type: int           # 8 request, 0 reply
     ident: int
     seq: int
     payload: bytes
 
     HDR_LEN = 8
+    REQUEST, REPLY = 8, 0
 
     @classmethod
-    def parse(cls, msg: bytes) -> "ICMPv6Echo":
+    def parse(cls, msg: bytes) -> "ICMPEcho":
         if len(msg) < cls.HDR_LEN:
-            raise ValueError("ICMPv6 message shorter than its header")
+            raise ValueError("ICMP message shorter than its header")
         t, code, _csum, ident, seq = struct.unpack("!BBHHH", msg[:8])
-        if t not in (128, 129):
-            raise ValueError(f"ICMPv6 type {t} is not Echo")
+        if t not in (cls.REQUEST, cls.REPLY):
+            raise ValueError(f"ICMP type {t} is not Echo or Echo Reply")
         if code != 0:
-            raise ValueError("ICMPv6 Echo code must be 0")
+            raise ValueError("ICMP Echo code must be 0")
         return cls(t, ident, seq, msg[8:])
 
-    def build(self, pseudo: bytes) -> bytes:
+    def build(self) -> bytes:
         h = struct.pack("!BBHHH", self.type, 0, 0, self.ident, self.seq)
-        c = checksum(pseudo + h + self.payload)
+        c = checksum(h + self.payload)
         return h[:2] + c.to_bytes(2, "big") + h[4:] + self.payload
 
 
 def addr(text: str) -> bytes:
-    """Textual address to packed octets."""
-    return ipaddress.ip_address(text).packed
+    """Textual IPv4 address to packed octets."""
+    return ipaddress.IPv4Address(text).packed
 
 
 def addr_text(raw: bytes) -> str:
-    return str(ipaddress.ip_address(raw))
+    return str(ipaddress.IPv4Address(raw))

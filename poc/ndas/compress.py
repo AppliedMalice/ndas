@@ -1,11 +1,18 @@
 """Static-context header compression.
 
-draft-pesce-ndas-morse-00 Section 4.5 and Appendix C.
+draft-pesce-ndas-morse-00, "Static Context Header Compression" and the
+"Mandatory Compression Rules" appendix.
 
-The context is provisioned out of band and is identical at both ends.  No
-state is built from observed traffic except the TCP sequence-number baseline of
-rule 3, which is the one exception the specification allows and which falls
-back to no compression when lost.
+The context is provisioned out of band and is identical at both ends.  Rules
+are directional: a context describes packets in the orientation of the
+station that *sends* them, and a pair of stations provisions one in each
+direction.  :class:`Compressor` therefore holds two, ``ctx`` for what this
+station transmits and ``rx_ctx`` for what it receives, the latter defaulting
+to the mirror image of the former.
+
+No state is built from observed traffic, by any rule: compressing or
+decompressing one packet never depends on another, so a lost packet cannot
+desynchronize the two ends.
 
 Each rule is a pair of functions, compress(packet) -> residue or None and
 decompress(residue) -> packet.  A rule returns None rather than raising when
@@ -15,260 +22,204 @@ back to an uncompressed PDU.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, replace
 from typing import Dict, List, Optional, Tuple
 
 from .bits import BitReader, BitWriter
-from . import inet
-from .inet import (ICMPv6Echo, IPv4, IPv6, PROTO_ICMPV6, PROTO_TCP, PROTO_UDP,
-                   TCP, UDP, ipv4_pseudo_header)
+from .inet import (ICMPEcho, IPv4, PROTO_ICMP, PROTO_TCP, PROTO_UDP, TCP, UDP,
+                   checksum, ipv4_pseudo_header)
 
 #: Rule 0 is reserved and MUST NOT appear on the air.
 RESERVED_RULE = 0
-#: Rules 1 to 4 are assigned by the specification and MUST be implemented.
-MANDATORY_RULES = (1, 2, 3, 4)
-#: Rules 5 to 15 are Private Use.
-PRIVATE_RULES = tuple(range(5, 16))
+#: Rules 1 to 3 are assigned by the specification and MUST be implemented.
+MANDATORY_RULES = (1, 2, 3)
+#: Rules 4 to 11 are assigned through the registry (Specification Required).
+#: None is assigned yet.
+REGISTRY_RULES = tuple(range(4, 12))
+#: Rules 12 to 15 are Private Use: local provisioning, no interoperable meaning.
+PRIVATE_RULES = tuple(range(12, 16))
 
 
 @dataclass
 class Context:
     """One direction of one link's compression context.
 
-    Addresses are packed octets.  ``v4_src``/``v4_dst`` and ``v6_src``/
-    ``v6_dst`` are the local and remote addresses in the orientation of
-    *transmitted* packets; the peer's context is the mirror image.
+    Addresses are packed octets, in the orientation of the packets this
+    context describes: ``v4_src`` is the sender's address.  Use
+    :meth:`mirror` to obtain the context for the opposite direction.
     """
     v4_src: Optional[bytes] = None
     v4_dst: Optional[bytes] = None
-    v6_src: Optional[bytes] = None
-    v6_dst: Optional[bytes] = None
 
     udp_sport: Optional[int] = None
     udp_dport: Optional[int] = None
     tcp_sport: Optional[int] = None
     tcp_dport: Optional[int] = None
-    tcp_window: int = 1024
-
-    icmpv6_ident: int = 0
 
     v4_dscp_ecn: int = 0
     v4_ttl: int = 64
-    v6_traffic_class: int = 0
-    v6_hop_limit: int = 64
 
-    # Rule 3's sole piece of dynamic state (Appendix C.3).
-    _tcp_seq: Optional[int] = None
-    _tcp_ack: Optional[int] = None
+    def mirror(self) -> "Context":
+        """The context for packets travelling the other way: addresses and
+        ports swapped."""
+        return replace(self, v4_src=self.v4_dst, v4_dst=self.v4_src,
+                       udp_sport=self.udp_dport, udp_dport=self.udp_sport,
+                       tcp_sport=self.tcp_dport, tcp_dport=self.tcp_sport)
 
-    def reset_tcp(self) -> None:
-        self._tcp_seq = None
-        self._tcp_ack = None
+
+def _ipv4_matches(ip: IPv4, ctx: Context, proto: int, pkt: bytes) -> bool:
+    """The IPv4 header elide-fixed checks shared by all three rules, plus the
+    consistency of the elide-computed Total Length."""
+    return (ip.proto == proto
+            and ip.dscp_ecn == ctx.v4_dscp_ecn and ip.ident == 0
+            and ip.flags_frag == 0 and ip.ttl == ctx.v4_ttl
+            and ip.src == ctx.v4_src and ip.dst == ctx.v4_dst
+            and ip.total_length == len(pkt))
+
+
+def _ipv4_build(ctx: Context, proto: int, upper_len: int) -> bytes:
+    return IPv4(ctx.v4_dscp_ecn, IPv4.HDR_LEN + upper_len, 0, 0, ctx.v4_ttl,
+                proto, ctx.v4_src, ctx.v4_dst).build()
 
 
 # -------------------------------------------------------------------------
-# Rule 1: IPv4 + UDP, fully elided.  Appendix C.1.
+# Rule 1: IPv4 + UDP, fully elided.  "Rule 1: IPv4 and UDP, Fully Elided".
 # -------------------------------------------------------------------------
 
 def _c_rule1(pkt: bytes, ctx: Context) -> Optional[bytes]:
     try:
         ip = IPv4.parse(pkt)
-    except ValueError:
-        return None
-    if ip.proto != PROTO_UDP:
-        return None
-    if (ip.dscp_ecn != ctx.v4_dscp_ecn or ip.ident != 0 or ip.flags_frag != 0
-            or ip.ttl != ctx.v4_ttl
-            or ip.src != ctx.v4_src or ip.dst != ctx.v4_dst):
-        return None
-    try:
         udp = UDP.parse(pkt[IPv4.HDR_LEN:])
     except ValueError:
         return None
+    if not _ipv4_matches(ip, ctx, PROTO_UDP, pkt):
+        return None
     if udp.sport != ctx.udp_sport or udp.dport != ctx.udp_dport:
         return None
-    if ip.total_length != len(pkt):
+    if udp.length != len(pkt) - IPv4.HDR_LEN:
         return None
     return udp.payload                      # residue: zero header bits
 
 
 def _d_rule1(residue: bytes, ctx: Context) -> bytes:
-    udp = UDP(ctx.udp_sport, ctx.udp_dport, UDP.HDR_LEN + len(residue), residue)
-    total = IPv4.HDR_LEN + UDP.HDR_LEN + len(residue)
-    ip = IPv4(ctx.v4_dscp_ecn, total, 0, 0, ctx.v4_ttl, PROTO_UDP,
-              ctx.v4_src, ctx.v4_dst)
-    pseudo = ipv4_pseudo_header(ctx.v4_src, ctx.v4_dst, PROTO_UDP,
-                                UDP.HDR_LEN + len(residue))
-    return ip.build() + udp.build(pseudo)
+    ulen = UDP.HDR_LEN + len(residue)
+    udp = UDP(ctx.udp_sport, ctx.udp_dport, ulen, residue)
+    pseudo = ipv4_pseudo_header(ctx.v4_src, ctx.v4_dst, PROTO_UDP, ulen)
+    return _ipv4_build(ctx, PROTO_UDP, ulen) + udp.build(pseudo)
 
 
 # -------------------------------------------------------------------------
-# Rule 2: IPv6 + UDP, fully elided.  Appendix C.2.
+# Rule 2: IPv4 + ICMP Echo.  "Rule 2: IPv4 and ICMP Echo".
+#
+# Residue: 1-bit Type (the bit of value 8: 1 = Echo Request, 0 = Echo Reply),
+# 16-bit Identifier, 16-bit Sequence Number, 7 zero padding bits = 5 octets,
+# followed by the Echo data.
 # -------------------------------------------------------------------------
+
+RULE2_RESIDUE = 5
+
 
 def _c_rule2(pkt: bytes, ctx: Context) -> Optional[bytes]:
     try:
-        ip = IPv6.parse(pkt)
+        ip = IPv4.parse(pkt)
+        echo = ICMPEcho.parse(pkt[IPv4.HDR_LEN:])
     except ValueError:
         return None
-    if ip.next_header != PROTO_UDP:
+    if not _ipv4_matches(ip, ctx, PROTO_ICMP, pkt):
         return None
-    if (ip.traffic_class != ctx.v6_traffic_class or ip.flow_label != 0
-            or ip.hop_limit != ctx.v6_hop_limit
-            or ip.src != ctx.v6_src or ip.dst != ctx.v6_dst):
+    # The checksum is elide-computed.  Decline a message whose checksum does
+    # not verify, so that decompression never "repairs" a corrupted packet.
+    if checksum(pkt[IPv4.HDR_LEN:]) != 0:
         return None
-    try:
-        udp = UDP.parse(pkt[IPv6.HDR_LEN:])
-    except ValueError:
-        return None
-    if udp.sport != ctx.udp_sport or udp.dport != ctx.udp_dport:
-        return None
-    if ip.payload_length != len(pkt) - IPv6.HDR_LEN:
-        return None
-    return udp.payload
+    w = (BitWriter().add(1 if echo.type == ICMPEcho.REQUEST else 0, 1)
+         .add(echo.ident, 16).add(echo.seq, 16).add(0, 7))
+    return w.octets() + echo.payload
 
 
 def _d_rule2(residue: bytes, ctx: Context) -> bytes:
-    ulen = UDP.HDR_LEN + len(residue)
-    udp = UDP(ctx.udp_sport, ctx.udp_dport, ulen, residue)
-    ip = IPv6(ctx.v6_traffic_class, 0, ulen, PROTO_UDP, ctx.v6_hop_limit,
-              ctx.v6_src, ctx.v6_dst)
-    # RFC 8200 makes the UDP checksum mandatory over IPv6, so a computed
-    # zero must be sent as 0xFFFF.
-    return ip.build() + udp.build(ip.pseudo_header(ulen, PROTO_UDP),
-                                  force_nonzero=True)
+    if len(residue) < RULE2_RESIDUE:
+        raise ValueError("rule 2 residue too short")
+    r = BitReader(residue[:RULE2_RESIDUE])
+    is_request, ident, seq = r.read(1), r.read(16), r.read(16)
+    if r.read(7) != 0:
+        raise ValueError("rule 2 padding bits must be zero")
+    echo = ICMPEcho(ICMPEcho.REQUEST if is_request else ICMPEcho.REPLY,
+                    ident, seq, residue[RULE2_RESIDUE:])
+    msg = echo.build()
+    return _ipv4_build(ctx, PROTO_ICMP, len(msg)) + msg
 
 
 # -------------------------------------------------------------------------
-# Rule 3: IPv4 + TCP, delta-coded.  Appendix C.3.
-# Residue: 16-bit sequence delta, 16-bit acknowledgement delta, 8-bit flags.
+# Rule 3: IPv4 + TCP.  "Rule 3: IPv4 and TCP".
+# Residue: 32-bit sequence number, 32-bit acknowledgement number, 8-bit
+# flags, 16-bit window = 88 bits = 11 octets, followed by the TCP payload.
+# Stateless: every field is either elided against the static context or sent
+# in full, so no segment depends on any other.  Any TCP option or a non-zero
+# urgent pointer disqualifies the segment; in practice that excludes most SYN
+# and SYN-ACK segments, which carry a Maximum Segment Size option.
 # -------------------------------------------------------------------------
+
+RULE3_RESIDUE = 11
+
 
 def _c_rule3(pkt: bytes, ctx: Context) -> Optional[bytes]:
     try:
         ip = IPv4.parse(pkt)
+        tcp = TCP.parse(pkt[IPv4.HDR_LEN:])     # refuses options, reserved
     except ValueError:
         return None
-    if ip.proto != PROTO_TCP:
-        return None
-    if (ip.dscp_ecn != ctx.v4_dscp_ecn or ip.ident != 0 or ip.flags_frag != 0
-            or ip.ttl != ctx.v4_ttl
-            or ip.src != ctx.v4_src or ip.dst != ctx.v4_dst):
-        return None
-    try:
-        tcp = TCP.parse(pkt[IPv4.HDR_LEN:])
-    except ValueError:
+    if not _ipv4_matches(ip, ctx, PROTO_TCP, pkt):
         return None
     if tcp.sport != ctx.tcp_sport or tcp.dport != ctx.tcp_dport:
         return None
-    if tcp.window != ctx.tcp_window or tcp.urgent != 0:
+    if tcp.urgent != 0:
         return None
-
-    # Appendix C.3: a SYN carries the absolute initial sequence number, which
-    # a delta cannot convey, so a SYN is never compressed with this rule.  Both
-    # ends take their baseline from the uncompressed SYN instead.
-    if tcp.flags & 0x02:
-        ctx._tcp_seq, ctx._tcp_ack = tcp.seq, tcp.ack
+    # The checksum is elide-computed: decline a segment whose checksum does
+    # not verify, so that decompression never "repairs" a corrupted one.
+    tlen = len(pkt) - IPv4.HDR_LEN
+    if checksum(ipv4_pseudo_header(ip.src, ip.dst, PROTO_TCP, tlen)
+                + pkt[IPv4.HDR_LEN:]) != 0:
         return None
-    if ctx._tcp_seq is None:
-        return None                          # no baseline yet
-    dseq = (tcp.seq - ctx._tcp_seq) & 0xFFFFFFFF
-    dack = (tcp.ack - ctx._tcp_ack) & 0xFFFFFFFF
-    if dseq > 0xFFFF or dack > 0xFFFF:
-        return None                          # delta does not fit
-    ctx._tcp_seq, ctx._tcp_ack = tcp.seq, tcp.ack
-
-    w = BitWriter().add(dseq, 16).add(dack, 16).add(tcp.flags, 8)
+    w = (BitWriter().add(tcp.seq, 32).add(tcp.ack, 32).add(tcp.flags, 8)
+         .add(tcp.window, 16))
     return w.octets() + tcp.payload
 
 
 def _d_rule3(residue: bytes, ctx: Context) -> bytes:
-    if len(residue) < 5:
+    if len(residue) < RULE3_RESIDUE:
         raise ValueError("rule 3 residue too short")
-    r = BitReader(residue[:5])
-    dseq, dack, flags = r.read(16), r.read(16), r.read(8)
-    payload = residue[5:]
-
-    if flags & 0x02:
-        raise ValueError("rule 3 MUST NOT carry a SYN segment (Appendix C.3)")
-    if ctx._tcp_seq is None:
-        raise ValueError("rule 3: no sequence baseline; the SYN was lost")
-    seq = (ctx._tcp_seq + dseq) & 0xFFFFFFFF
-    ackno = (ctx._tcp_ack + dack) & 0xFFFFFFFF
-    ctx._tcp_seq, ctx._tcp_ack = seq, ackno
-
-    tcp = TCP(ctx.tcp_sport, ctx.tcp_dport, seq, ackno, flags,
-              ctx.tcp_window, 0, payload)
-    total = IPv4.HDR_LEN + TCP.HDR_LEN + len(payload)
-    ip = IPv4(ctx.v4_dscp_ecn, total, 0, 0, ctx.v4_ttl, PROTO_TCP,
-              ctx.v4_src, ctx.v4_dst)
-    pseudo = ipv4_pseudo_header(ctx.v4_src, ctx.v4_dst, PROTO_TCP,
-                                TCP.HDR_LEN + len(payload))
-    return ip.build() + tcp.build(pseudo)
-
-
-# -------------------------------------------------------------------------
-# Rule 4: IPv6 + ICMPv6 Echo.  Appendix C.4.
-# Residue: 1-bit type (0 = request, 1 = reply), 16-bit sequence = 17 bits.
-# -------------------------------------------------------------------------
-
-def _c_rule4(pkt: bytes, ctx: Context) -> Optional[bytes]:
-    try:
-        ip = IPv6.parse(pkt)
-    except ValueError:
-        return None
-    if ip.next_header != PROTO_ICMPV6:
-        return None
-    if (ip.traffic_class != ctx.v6_traffic_class or ip.flow_label != 0
-            or ip.hop_limit != ctx.v6_hop_limit
-            or ip.src != ctx.v6_src or ip.dst != ctx.v6_dst):
-        return None
-    try:
-        echo = ICMPv6Echo.parse(pkt[IPv6.HDR_LEN:])
-    except ValueError:
-        return None
-    if echo.ident != ctx.icmpv6_ident:
-        return None
-    w = BitWriter().add(0 if echo.type == 128 else 1, 1).add(echo.seq, 16)
-    return w.octets() + echo.payload
-
-
-def _d_rule4(residue: bytes, ctx: Context) -> bytes:
-    if len(residue) < 3:
-        raise ValueError("rule 4 residue too short")
-    r = BitReader(residue[:3])
-    is_reply = r.read(1)
-    seq = r.read(16)
-    if r.read(7) != 0:
-        raise ValueError("rule 4 padding must be zero")
-    echo = ICMPv6Echo(129 if is_reply else 128, ctx.icmpv6_ident, seq,
-                      residue[3:])
-    mlen = ICMPv6Echo.HDR_LEN + len(residue) - 3
-    ip = IPv6(ctx.v6_traffic_class, 0, mlen, PROTO_ICMPV6, ctx.v6_hop_limit,
-              ctx.v6_src, ctx.v6_dst)
-    return ip.build() + echo.build(ip.pseudo_header(mlen, PROTO_ICMPV6))
+    r = BitReader(residue[:RULE3_RESIDUE])
+    seq, ackno, flags, window = r.read(32), r.read(32), r.read(8), r.read(16)
+    payload = residue[RULE3_RESIDUE:]
+    tcp = TCP(ctx.tcp_sport, ctx.tcp_dport, seq, ackno, flags, window, 0,
+              payload)
+    tlen = TCP.HDR_LEN + len(payload)
+    pseudo = ipv4_pseudo_header(ctx.v4_src, ctx.v4_dst, PROTO_TCP, tlen)
+    return _ipv4_build(ctx, PROTO_TCP, tlen) + tcp.build(pseudo)
 
 
 # -------------------------------------------------------------------------
 
 _RULES = {
     1: (_c_rule1, _d_rule1, "IPv4+UDP, fully elided"),
-    2: (_c_rule2, _d_rule2, "IPv6+UDP, fully elided"),
-    3: (_c_rule3, _d_rule3, "IPv4+TCP, delta-coded"),
-    4: (_c_rule4, _d_rule4, "IPv6+ICMPv6 Echo"),
+    2: (_c_rule2, _d_rule2, "IPv4+ICMP Echo"),
+    3: (_c_rule3, _d_rule3, "IPv4+TCP, no options"),
 }
 
 
 class Compressor:
     """Applies the provisioned rules in order, falling back to no compression.
 
-    *enabled* is the ordered list of rule identifiers to try.  Rules are tried
-    in the given order and the first match wins, so a deployment that
-    provisions overlapping rules controls the precedence.
+    *ctx* describes transmitted packets and *rx_ctx* received ones; if
+    *rx_ctx* is omitted it is ``ctx.mirror()``.  *enabled* is the ordered
+    list of rule identifiers to try; the first match wins, so a deployment
+    that provisions overlapping rules controls the precedence.
     """
 
-    def __init__(self, ctx: Context, enabled: Optional[List[int]] = None) -> None:
+    def __init__(self, ctx: Context, enabled: Optional[List[int]] = None,
+                 rx_ctx: Optional[Context] = None) -> None:
         self.ctx = ctx
+        self.rx_ctx = rx_ctx if rx_ctx is not None else ctx.mirror()
         self.enabled = list(enabled if enabled is not None else MANDATORY_RULES)
         for r in self.enabled:
             if r == RESERVED_RULE:
@@ -282,7 +233,7 @@ class Compressor:
         for rid in self.enabled:
             entry = _RULES.get(rid)
             if entry is None:
-                continue
+                continue                     # private-use id, not provisioned
             residue = entry[0](pkt, self.ctx)
             if residue is not None:
                 self.stats[f"rule{rid}"] = self.stats.get(f"rule{rid}", 0) + 1
@@ -291,32 +242,16 @@ class Compressor:
         return None, pkt
 
     def decompress(self, rule_id: Optional[int], residue: bytes) -> bytes:
-        """Reconstruct a packet.  Raises on an unknown rule or a residue the
-        rule cannot parse; the caller discards the datagram."""
+        """Reconstruct a received packet.  Raises on an unknown rule or a
+        residue the rule cannot parse; the caller discards the datagram."""
         if rule_id is None:
             return residue
         if rule_id == RESERVED_RULE:
-            raise ValueError("rule 0 received; discard (Section 4.5)")
-        entry = _RULES.get(rule_id)
+            raise ValueError("rule 0 received; discard")
+        entry = _RULES.get(rule_id) if rule_id in self.enabled else None
         if entry is None:
-            raise ValueError(f"rule {rule_id} not provisioned")
-        return entry[1](residue, self.ctx)
-
-    def observe_uncompressed(self, pkt: bytes) -> None:
-        """Update rule 3's baseline from an uncompressed packet.
-
-        A receiver MUST call this for every uncompressed datagram it accepts,
-        so that the TCP baseline of Appendix C.3 is established from the SYN
-        that the compressor declined to compress.
-        """
-        try:
-            ip = IPv4.parse(pkt)
-            if ip.proto != PROTO_TCP:
-                return
-            tcp = TCP.parse(pkt[IPv4.HDR_LEN:])
-        except ValueError:
-            return
-        self.ctx._tcp_seq, self.ctx._tcp_ack = tcp.seq, tcp.ack
+            raise ValueError(f"rule {rule_id} not provisioned; discard")
+        return entry[1](residue, self.rx_ctx)
 
     def saving(self, pkt: bytes) -> int:
         """Octets a compressor would save on *pkt*, for reporting."""
@@ -326,4 +261,8 @@ class Compressor:
 
 def describe(rule_id: int) -> str:
     entry = _RULES.get(rule_id)
-    return entry[2] if entry else f"rule {rule_id} (private use)"
+    if entry:
+        return entry[2]
+    if rule_id in PRIVATE_RULES:
+        return f"rule {rule_id} (private use)"
+    return f"rule {rule_id} (unassigned)"

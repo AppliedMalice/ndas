@@ -1,6 +1,6 @@
 """Morse modulator and demodulator.
 
-draft-pesce-ndas-morse-00 Section 5.4 and 6.5.
+draft-pesce-ndas-morse-00, "Keying" and "Receiver Requirements".
 
 Transmit produces one of three things from a keying schedule:
 
@@ -10,15 +10,15 @@ Transmit produces one of three things from a keying schedule:
     emission J2A;
   * complex baseband, for a software-defined radio.
 
-Section 5.4 makes envelope shaping mandatory: an unshaped envelope produces
+"Keying" makes envelope shaping mandatory: an unshaped envelope produces
 key clicks whose occupied bandwidth greatly exceeds that of the information.
 The default rise and fall time is 6 ms, in the middle of the 4 to 8 ms the
 specification requires.
 
 Receive is an envelope detector built on a Goertzel filter, followed by
 adaptive element-duration estimation, so that a peer keying at a different
-speed from the configured one is still copied (Section 5.5 requires tolerating
-plus or minus 20 percent, and this tracks considerably more than that).
+speed from the configured one is still copied ("Receiver Requirements" asks
+for plus or minus 20 percent, and this tracks considerably more than that).
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ from .codec import CHAR_GAP, DASH, DOT, ELEMENT_GAP, WORD_GAP
 DEFAULT_WPM = 20.0
 DEFAULT_TONE = 700.0          # a comfortable sidetone pitch
 DEFAULT_FS = 8000.0
-DEFAULT_RISE_MS = 6.0         # Section 5.4 requires 4 to 8 ms
+DEFAULT_RISE_MS = 6.0         # "Keying" requires 4 to 8 ms
 
 
 # ----------------------------------------------------------------- transmit
@@ -54,13 +54,13 @@ def modulate_audio(text: str, wpm: float = DEFAULT_WPM,
                    complex_out: bool = False) -> np.ndarray:
     """Shaped on-off keyed tone.
 
-    The envelope uses a raised-cosine edge, which Section 5.4 recommends.  The
+    The envelope uses a raised-cosine edge, which "Keying" recommends.  The
     carrier phase is continuous across the whole transmission rather than being
     restarted per element, which avoids a phase discontinuity at every key-down
     and the splatter that comes with it.
     """
     if not 4.0 <= rise_ms <= 8.0:
-        raise ValueError("Section 5.4 requires a 4 to 8 ms rise time")
+        raise ValueError("\"Keying\" requires a 4 to 8 ms rise time")
     sched = key_schedule(text, wpm)
     total = sum(d for _, d in sched)
     n = int(round(total * fs))

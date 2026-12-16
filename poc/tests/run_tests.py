@@ -103,13 +103,13 @@ def t_pdu():
 def t_control():
     from ndas import pdu as P
     from ndas.pdu import Pdu
-    h = P.hello(1, "w1aw", 128, profile=1)
-    assert P.parse_hello(Pdu.decode(h.encode())) == (1, "W1AW", 128)
-    b = P.beacon("w1aw", "FN42", 0b1010)
-    assert P.parse_beacon(Pdu.decode(b.encode())) == ("W1AW", "FN42", 10)
-    m = P.mapping(1, [(4, 24, bytes([44, 0, 1])), (6, 64, bytes([0xFD] + [0] * 7))])
+    h = P.hello(1, "qa1abc", 128, profile=1)
+    assert P.parse_hello(Pdu.decode(h.encode())) == (1, "QA1ABC", 128)
+    b = P.beacon("qa1abc", "FN42", 0b1010)
+    assert P.parse_beacon(Pdu.decode(b.encode())) == ("QA1ABC", "FN42", 10)
+    m = P.mapping(1, [(4, 24, bytes([192, 0, 2])), (4, 32, bytes([192, 0, 2, 1]))])
     got = P.parse_mapping(Pdu.decode(m.encode()))
-    assert got[0][:2] == (4, 24) and got[1][:2] == (6, 64)
+    assert got[0][:2] == (4, 24) and got[1] == (4, 32, bytes([192, 0, 2, 1]))
 
 
 @test("ndas.frag")
@@ -150,17 +150,15 @@ def t_frag():
 
 @test("ndas.compress")
 def t_compress():
-    import copy
-
     from ndas import inet
     from ndas.compress import Compressor, Context
-    from ndas.inet import (PROTO_ICMPV6, PROTO_TCP, PROTO_UDP, ICMPv6Echo,
-                           IPv4, IPv6, TCP, UDP, ipv4_pseudo_header)
-    ctx = Context(v4_src=inet.addr("44.0.0.1"), v4_dst=inet.addr("44.0.0.2"),
-                  v6_src=inet.addr("fd00::1"), v6_dst=inet.addr("fd00::2"),
+    from ndas.inet import (PROTO_ICMP, PROTO_TCP, PROTO_UDP, ICMPEcho, IPv4,
+                           TCP, UDP, ipv4_pseudo_header)
+    ctx = Context(v4_src=inet.addr("192.0.2.1"), v4_dst=inet.addr("192.0.2.2"),
                   udp_sport=5000, udp_dport=5000, tcp_sport=1234,
-                  tcp_dport=80, tcp_window=1024, icmpv6_ident=0x1234)
-    C = Compressor(ctx)
+                  tcp_dport=80)
+    C = Compressor(ctx)                     # the sender
+    RX = Compressor(ctx.mirror())           # the receiver: rx_ctx == ctx
 
     pay = b"hello narrowband"
     ps = ipv4_pseudo_header(ctx.v4_src, ctx.v4_dst, PROTO_UDP, 8 + len(pay))
@@ -169,38 +167,27 @@ def t_compress():
            + UDP(5000, 5000, 8 + len(pay), pay).build(ps))
     rid, res = C.compress(pkt)
     assert rid == 1 and len(res) == len(pay), (rid, len(res))
-    assert C.decompress(rid, res) == pkt
+    assert RX.decompress(rid, res) == pkt
 
-    ulen = 8 + len(pay)
-    i6 = IPv6(0, 0, ulen, PROTO_UDP, 64, ctx.v6_src, ctx.v6_dst)
-    pkt6 = i6.build() + UDP(5000, 5000, ulen, pay).build(
-        i6.pseudo_header(ulen, PROTO_UDP), force_nonzero=True)
-    rid, res = C.compress(pkt6)
-    assert rid == 2 and C.decompress(rid, res) == pkt6
-
-    mlen = 16
-    i6 = IPv6(0, 0, mlen, PROTO_ICMPV6, 64, ctx.v6_src, ctx.v6_dst)
-    pktE = i6.build() + ICMPv6Echo(128, 0x1234, 7, b"12345678").build(
-        i6.pseudo_header(mlen, PROTO_ICMPV6))
+    # Rule 2: IPv4 + ICMP Echo, a 5-octet residue then the Echo data.
+    msg = ICMPEcho(8, 0x1234, 7, b"12345678").build()
+    pktE = IPv4(0, 20 + len(msg), 0, 0, 64, PROTO_ICMP, ctx.v4_src,
+                ctx.v4_dst).build() + msg
     rid, res = C.compress(pktE)
-    assert rid == 4 and len(res) == 11, (rid, len(res))
-    assert C.decompress(rid, res) == pktE
+    assert rid == 2 and len(res) == 5 + 8, (rid, len(res))
+    assert RX.decompress(rid, res) == pktE
 
-    # Rule 3: the SYN is never compressed; data segments delta-code.
-    RX = Compressor(copy.deepcopy(ctx))
-
+    # Rule 3: stateless, an 11-octet residue; a SYN without options qualifies.
     def tcp(seq, ack, flags, data=b""):
         t = TCP(1234, 80, seq, ack, flags, 1024, 0, data)
         p = ipv4_pseudo_header(ctx.v4_src, ctx.v4_dst, PROTO_TCP, 20 + len(data))
         return (IPv4(0, 40 + len(data), 0, 0, 64, PROTO_TCP, ctx.v4_src,
                      ctx.v4_dst).build() + t.build(p))
-    syn = tcp(0xDEAD1000, 0, 0x02)
-    rid, res = C.compress(syn)
-    assert rid is None and res == syn, "SYN must not use rule 3"
-    RX.observe_uncompressed(res)
-    seg = tcp(0xDEAD1001, 1, 0x18, b"GET /")
-    rid, res = C.compress(seg)
-    assert rid == 3 and RX.decompress(rid, res) == seg
+    for seg in (tcp(0xDEAD1000, 0, 0x02),
+                tcp(0xDEAD1001, 1, 0x18, b"GET /")):
+        rid, res = C.compress(seg)
+        assert rid == 3 and len(res) == 11 + len(seg) - 40, (rid, len(res))
+        assert RX.decompress(rid, res) == seg
 
     # A packet matching nothing falls back cleanly.
     odd = IPv4(0, 28, 0, 0, 64, PROTO_UDP, inet.addr("10.1.1.1"),
@@ -268,19 +255,19 @@ def t_auth():
     key = b"0123456789abcdef"
     A, B = Authenticator(key), Authenticator(key)
     body = b"\x08\x45\x00\x00\x1c"
-    s1 = A.sign(1, body)
+    s1 = A.sign(body, "QA1ABC", "QB2DEF")
     assert len(s1) == len(body) + 4
-    assert B.verify(1, s1) == body
-    s2 = A.sign(1, body)
-    assert B.verify(1, s2) == body
+    assert B.verify(s1, "QA1ABC") == body
+    s2 = A.sign(body, "QA1ABC", "QB2DEF")
+    assert B.verify(s2, "QA1ABC") == body
     try:
-        B.verify(1, s1)
+        B.verify(s1, "QA1ABC")
         raise AssertionError("replay accepted")
     except AuthError:
         pass
     bad = s2[:-1] + bytes([s2[-1] ^ 1])
     try:
-        B.verify(1, bad)
+        B.verify(bad, "QA1ABC")
         raise AssertionError("forgery accepted")
     except AuthError:
         pass
@@ -299,23 +286,25 @@ def t_engine():
     from ndas.engine import Engine, Policy
     from ndas.inet import PROTO_UDP, IPv4, UDP, ipv4_pseudo_header
 
-    def ctx():
-        return Context(v4_src=inet.addr("44.0.0.1"),
-                       v4_dst=inet.addr("44.0.0.2"),
-                       udp_sport=5000, udp_dport=5000, v4_ttl=64)
+    def ctx(sender=True):
+        """A's transmit context, or (sender=False) B's."""
+        c = Context(v4_src=inet.addr("192.0.2.1"),
+                    v4_dst=inet.addr("192.0.2.2"),
+                    udp_sport=5000, udp_dport=5000, v4_ttl=64)
+        return c if sender else c.mirror()
     ba, bb = loopback_pair(max_pdu=128, rate_bps=7.11)
     got = []
     pol = Policy([(PROTO_UDP, 5000)])
     A = Engine("W1AW", ba, ctx(), policy=pol)
-    B = Engine("K1ABC", bb, ctx(), policy=pol, deliver=got.append)
+    B = Engine("K1ABC", bb, ctx(False), policy=pol, deliver=got.append)
     A.add_link(1, "K1ABC")
     B.add_link(1, "W1AW")
 
     pay = b"EMERGENCY QRU QTH FN42"
-    ps = ipv4_pseudo_header(inet.addr("44.0.0.1"), inet.addr("44.0.0.2"),
+    ps = ipv4_pseudo_header(inet.addr("192.0.2.1"), inet.addr("192.0.2.2"),
                             PROTO_UDP, 8 + len(pay))
-    pkt = (IPv4(0, 28 + len(pay), 0, 0, 64, PROTO_UDP, inet.addr("44.0.0.1"),
-                inet.addr("44.0.0.2")).build()
+    pkt = (IPv4(0, 28 + len(pay), 0, 0, 64, PROTO_UDP, inet.addr("192.0.2.1"),
+                inet.addr("192.0.2.2")).build()
            + UDP(5000, 5000, 8 + len(pay), pay).build(ps))
     assert A.send_datagram(pkt, 1)
     B.poll()
@@ -325,15 +314,15 @@ def t_engine():
     # Fragmentation across several PDUs.
     big = pkt + bytes(60)
     big = (IPv4(0, 28 + len(pay) + 60, 0, 0, 64, PROTO_UDP,
-                inet.addr("44.0.0.1"), inet.addr("44.0.0.2")).build()
+                inet.addr("192.0.2.1"), inet.addr("192.0.2.2")).build()
            + UDP(5000, 5000, 8 + len(pay) + 60, pay + bytes(60)).build(
-               ipv4_pseudo_header(inet.addr("44.0.0.1"),
-                                  inet.addr("44.0.0.2"), PROTO_UDP,
+               ipv4_pseudo_header(inet.addr("192.0.2.1"),
+                                  inet.addr("192.0.2.2"), PROTO_UDP,
                                   8 + len(pay) + 60)))
     ba2, bb2 = loopback_pair(max_pdu=24, rate_bps=7.11)
     got2 = []
     A2 = Engine("W1AW", ba2, ctx(), policy=pol)
-    B2 = Engine("K1ABC", bb2, ctx(), policy=pol, deliver=got2.append)
+    B2 = Engine("K1ABC", bb2, ctx(False), policy=pol, deliver=got2.append)
     A2.add_link(1, "K1ABC")
     B2.add_link(1, "W1AW")
     assert A2.send_datagram(big, 1)
@@ -359,23 +348,25 @@ def t_engine_auth():
     from ndas.inet import PROTO_UDP, IPv4, UDP, ipv4_pseudo_header
     key = b"0123456789abcdef"
 
-    def ctx():
-        return Context(v4_src=inet.addr("44.0.0.1"),
-                       v4_dst=inet.addr("44.0.0.2"),
-                       udp_sport=5000, udp_dport=5000, v4_ttl=64)
+    def ctx(sender=True):
+        """A's transmit context, or (sender=False) B's."""
+        c = Context(v4_src=inet.addr("192.0.2.1"),
+                    v4_dst=inet.addr("192.0.2.2"),
+                    udp_sport=5000, udp_dport=5000, v4_ttl=64)
+        return c if sender else c.mirror()
     ba, bb = loopback_pair(max_pdu=128)
     got = []
     pol = Policy([(PROTO_UDP, 5000)])
     A = Engine("W1AW", ba, ctx(), auth=Authenticator(key), policy=pol)
-    B = Engine("K1ABC", bb, ctx(), auth=Authenticator(key), policy=pol,
+    B = Engine("K1ABC", bb, ctx(False), auth=Authenticator(key), policy=pol,
                deliver=got.append)
     A.add_link(1, "K1ABC")
     B.add_link(1, "W1AW")
     pay = b"AUTHENTICATED"
-    ps = ipv4_pseudo_header(inet.addr("44.0.0.1"), inet.addr("44.0.0.2"),
+    ps = ipv4_pseudo_header(inet.addr("192.0.2.1"), inet.addr("192.0.2.2"),
                             PROTO_UDP, 8 + len(pay))
-    pkt = (IPv4(0, 28 + len(pay), 0, 0, 64, PROTO_UDP, inet.addr("44.0.0.1"),
-                inet.addr("44.0.0.2")).build()
+    pkt = (IPv4(0, 28 + len(pay), 0, 0, 64, PROTO_UDP, inet.addr("192.0.2.1"),
+                inet.addr("192.0.2.2")).build()
            + UDP(5000, 5000, 8 + len(pay), pay).build(ps))
     assert A.send_datagram(pkt, 1)
     B.poll()
@@ -385,7 +376,7 @@ def t_engine_auth():
     ba2, bb2 = loopback_pair(max_pdu=128)
     got2 = []
     A2 = Engine("W1AW", ba2, ctx(), auth=Authenticator(key), policy=pol)
-    B2 = Engine("K1ABC", bb2, ctx(), auth=Authenticator(b"f" * 16),
+    B2 = Engine("K1ABC", bb2, ctx(False), auth=Authenticator(b"f" * 16),
                 policy=pol, deliver=got2.append)
     A2.add_link(1, "K1ABC")
     B2.add_link(1, "W1AW")
@@ -535,7 +526,7 @@ def t_js8_burst():
     fr = build(pdu, bid=1)
     assert len(fr) == frames_for(len(pdu)) == 6
     assert all(len(f) == 9 for f in fr)
-    R = Reassembler(pdu_length=lambda raw: len(pdu))
+    R = Reassembler()
     out = None
     for f in fr:
         out = R.feed(f) or out
@@ -567,30 +558,30 @@ def t_js8_api():
     from ipjs8.fakejs8call import FakeJs8Call
     from ndas.pdu import Cont, FcsMode, Pdu
 
-    # Section 10.2: a non-loopback host is refused by default.
+    # "The JS8Call API Is Unauthenticated": a non-loopback host is refused.
     try:
         Js8CallClient(host="192.0.2.1")
         raise AssertionError("accepted a remote JS8Call")
     except Js8Error:
         pass
 
-    A = FakeJs8Call("W1AW", seed=1)
-    B = FakeJs8Call("K1ABC", seed=2)
+    A = FakeJs8Call("QA1ABC", seed=1)
+    B = FakeJs8Call("QB2DEF", seed=2)
     A.peer_with(B)
     ca, cb = Js8CallClient(port=A.port), Js8CallClient(port=B.port)
     try:
         ca.connect()
         cb.connect()
-        assert ca.get_callsign() == "W1AW"
+        assert ca.get_callsign() == "QA1ABC"
         pdu = Pdu(lid=1, cont=Cont.SOLE,
                   payload=bytes(range(0x45, 0x45 + 20))).encode(FcsMode.OMITTED)
-        assert ca.send_directed("K1ABC", B32.encode(pdu))
-        # Section 6.2.2: the queue bound of one.
-        assert not ca.send_directed("K1ABC", B32.encode(pdu))
+        assert ca.send_directed("QB2DEF", B32.encode(pdu))
+        # "Interface": the queue bound of one.
+        assert not ca.send_directed("QB2DEF", B32.encode(pdu))
         d = cb.poll_directed(timeout=3.0)
         assert d is not None and B32.decode(d.text) == pdu
         # A human message must not be misparsed as NDAS traffic.
-        B.deliver("K1ABC", "W1AW", "HELLO IS ANYONE THERE")
+        B.deliver("QA1ABC", "QB2DEF", "HELLO IS ANYONE THERE")
         h = cb.poll_directed(timeout=1.0)
         if h is not None:
             try:
@@ -616,10 +607,28 @@ def t_e2e():
     r = subprocess.run([sys.executable, tool, "--payload", "QRU 73"],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout.count("PASS") == 3, r.stdout
+    assert r.stdout.count("PASS") == 4, r.stdout     # with js8-native
 
 
 # --------------------------------------------------------------------------
+
+def _load_extra_tests() -> None:
+    """Run tests/tests_*.py with test, Skip and need_numpy in scope.
+
+    Per-area test files register with the same @test decorator, so tests
+    can live beside the code they cover without one file growing forever.
+    """
+    import glob
+    here = os.path.dirname(os.path.abspath(__file__))
+    for path in sorted(glob.glob(os.path.join(here, "tests_*.py"))):
+        scope = {"__name__": os.path.basename(path)[:-3], "__file__": path,
+                 "test": test, "Skip": Skip, "need_numpy": need_numpy}
+        with open(path) as f:
+            exec(compile(f.read(), path, "exec"), scope)
+
+
+_load_extra_tests()
+
 
 def main() -> int:
     ap = argparse.ArgumentParser()

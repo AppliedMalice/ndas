@@ -60,10 +60,12 @@
       <xref target="doc-set"/>. Open issues are in
       <xref target="open-issues"/>.</t>
       <t>JTTY is new. At the time of writing it exists in WSJT-X 3.2.0-rc1, a
-      release candidate, and its wire format should be expected to change
-      between release candidates. Every parameter in
-      <xref target="bearer"/> MUST be re-verified against the WSJT-X release in
-      use before an implementation is relied upon.</t>
+      release candidate, and in later development builds, and no general
+      release of WSJT-X includes it. The parameters in <xref target="bearer"/>
+      have been verified against 3.2.0-rc1 (<xref target="impl-status"/>), but
+      the wire format may change before a general release, so every parameter
+      MUST be re-verified against the WSJT-X release in use before an
+      implementation is relied upon.</t>
     </note>
   </front>
 
@@ -102,26 +104,22 @@
         minute and 4.27 for JS8 at Normal speed.</li>
       </ul>
 
-      <t>The cost is sensitivity. JTTY's decode threshold has not been
-      published at the time of writing. The reference implementation of
-      <xref target="app-impl"/> was measured at a 50 percent per-frame decode
-      threshold of -11.9 dB in a 2500 Hz reference bandwidth, with the
-      transition sharp -- 100 percent at -10 dB, 47 percent at -12 dB, 10
-      percent at -14 dB -- as a coded system's should be. That figure measures
-      this implementation and not WSJT-X, whose decoder uses coherent block
-      metrics over two and four symbols, a list decoder, sub-hertz peak-up
-      refinement and signal subtraction, none of which this one has, and which
-      should together be worth several dB. Even allowing for that, JTTY sits
-      well short of JS8's -24 dB. On a marginal path JS8 will work where JTTY
-      will not, and a deployment that may face marginal paths should provision
-      both; see <xref target="selection"/>.</t>
+      <t>The cost is sensitivity. The WSJT-X project has not published JTTY's
+      decode threshold. Measured for this document with the decoder of
+      WSJT-X 3.2.0-rc1, fed single frames synthesized at known
+      signal-to-noise ratios (<xref target="impl-status"/>), the 50 percent
+      per-frame decode threshold is -15.9 dB in a 2500 Hz reference
+      bandwidth, with the transition sharp -- 100 percent at -13 dB, 46
+      percent at -16 dB, 1 percent at -18 dB -- as a coded system's should
+      be. That is well short of JS8's -24 dB. On a marginal path JS8 will work
+      where JTTY will not, and a deployment that may face marginal paths
+      should provision both; see <xref target="selection"/>.</t>
 
       <t>JTTY is defined by its implementation in WSJT-X
-      <xref target="WSJTX"/>, and at the time of writing that implementation
-      exists only as a release candidate. The JTTY parameters on which this
-      document depends are therefore provisional until WSJT-X makes a general
-      release that includes JTTY, and will be re-verified against that release
-      in a future revision.</t>
+      <xref target="WSJTX"/>, and at the time of writing no general release of
+      WSJT-X includes it. The JTTY parameters on which this document depends
+      were verified against WSJT-X 3.2.0-rc1, and will be re-verified against
+      the first general release that includes JTTY in a future revision.</t>
 
       <t>This document covers IPv4 only. IPv6 is out of scope for the whole
       document set, for the reasons given in the "Scope and Non-Goals" section
@@ -189,16 +187,19 @@
 
     <section anchor="bearer"><name>The JTTY Bearer</name>
 
-      <t>The parameters in this section are a reading of WSJT-X 3.2.0-rc1 as
-      analyzed in <xref target="JTTYNOTES"/>, which records them against the
-      upstream tag and names the source file for each. They are reproduced here
-      because this document's mapping depends on them precisely, and because a
-      reader cannot verify the mapping without them. They are not normative for
-      JTTY itself: WSJT-X is. For that reason <xref target="WSJTX"/>, the
-      WSJT-X source at the release-candidate tag, is the normative reference,
-      and <xref target="JTTYNOTES"/> is cited informatively as a guide to it,
-      even though this section leans on it heavily. An implementer MUST
-      re-verify the parameters against the release in use.</t>
+      <t>The parameters in this section are those of WSJT-X 3.2.0-rc1. They
+      were first read from its source in <xref target="JTTYNOTES"/>, which
+      names the source file for each, and have since been checked against
+      WSJT-X itself: the encoder by comparing the tones it generates, and the
+      waveform and decoder by exchanging synthesized audio
+      (<xref target="impl-status"/>). They are reproduced here because this
+      document's mapping depends on them precisely, and because a reader
+      cannot verify the mapping without them. They are not normative for JTTY
+      itself: WSJT-X is. For that reason <xref target="WSJTX"/>, the WSJT-X
+      source at the release-candidate tag, is the normative reference, and
+      <xref target="JTTYNOTES"/> is cited informatively as a guide to it. An
+      implementer MUST re-verify the parameters against the release in
+      use.</t>
 
       <section anchor="waveform"><name>Waveform and Frame</name>
 
@@ -223,27 +224,26 @@
         </table>
 
         <t>The encoder holds the nine previous information bits in a register,
-        the most recent in register bit 8 and the oldest in register bit 0.
+        the most recent in register bit 0 and the oldest in register bit 8.
         For each information bit b, in order from bit 1, it forms the ten-bit
-        word whose most significant bit is b and whose nine low-order bits are
-        the register, and emits two coded bits: first the parity of that word
-        ANDed with octal 1167, then the parity of that word ANDed with octal
-        1545. The most significant bit of each generator therefore taps the
-        current input and the least significant bit the oldest. The register
-        then becomes the word shifted right by one bit.</t>
+        word whose least significant bit is b and whose nine high-order bits
+        are the register, that is, the register shifted left by one bit with b
+        in the vacated bit, and emits two coded bits: first the parity of that
+        word ANDed with octal 1167, then the parity of that word ANDed with
+        octal 1545. The least significant bit of each generator therefore taps
+        the current input and the most significant bit the oldest. The
+        register then becomes the nine low-order bits of the word.</t>
 
         <t>The code is tail-biting, so the encoder's initial state is the last
-        nine bits of the 46-bit message, bit 46 in register bit 8 down to bit
-        38 in register bit 0, and there is no terminating tail. 92 coded bits
+        nine bits of the 46-bit message, bit 38 in register bit 8 down to bit
+        46 in register bit 0, and there is no terminating tail. 92 coded bits
         at two bits per symbol is exactly the 46 data symbols: coded bits 2i-1
         and 2i are b0 and b1 of data symbol i.</t>
 
-        <t>The bit orderings above, of the CRC and of the convolutional
-        encoder, are those of the reference implementation of
-        <xref target="app-impl"/>. The golden vectors WSJT-X publishes cover
-        only the 34-bit payload, so these orderings have not yet been
-        confirmed against tones generated by
-        WSJT-X; see <xref target="open-issues"/>.</t>
+        <t>These orderings, of the CRC and of the convolutional encoder, are
+        those of WSJT-X's encoder and reproduce the tones it generates;
+        <xref target="app-tones"/> gives the tones of one frame as a
+        check.</t>
 
         <t>Two properties of the receiver matter to this mapping. First, it
         performs signal subtraction and re-sweeps earlier analysis windows with
@@ -251,9 +251,9 @@
         passband and be decoded independently; this means more than one NDAS
         link may operate on one frequency, unlike the Morse mapping. Second, the
         receiver assembles consecutive frames into a message only when a frame
-        lands a small whole number of frame periods after the previous one and
-        within a few hertz of it, and it inserts a gap marker when the number of
-        periods exceeds one. The consequences for the mapping are in
+        begins within 0.1 seconds of one, two or three frame periods after the
+        previous one and within 10, 13 or 16 Hz of it respectively, and it
+        inserts a gap marker when the number of periods exceeds one. The consequences for the mapping are in
         <xref target="contiguity"/>.</t>
 
       </section>
@@ -264,7 +264,11 @@
         accepts 240, 320, 384 and 480 samples per symbol at 12 kHz, which is 50,
         37.5, 31.25 and 25 baud, but that every call site in the application
         hard-codes 384. The faster rates are therefore implemented but
-        unreachable through the application.</t>
+        unreachable through the application. The command-line simulator and
+        decoder distributed with WSJT-X accept all four, so the transmitter,
+        synchronization search and candidate windowing at those rates are
+        WSJT-X's own, and they decode at all four
+        (<xref target="impl-status"/>).</t>
 
         <t>An implementation supplying its own modem MAY use them, which yields
         the rates in <xref target="tbl-latent"/>. Doing so is not
@@ -350,9 +354,12 @@
         carries at most 56 octets of datagram behind a one-octet short header,
         or 55 octets of compressed residue behind the two-octet long header of
         a compressed data PDU. NDAS divides a datagram into at most eight
-        fragments, so the reassembly ceiling of a JTTY link is 8 x 56 = 448
-        octets for an uncompressed datagram and 8 x 55 = 440 octets of
-        compressed residue. The NDAS MTU of a JTTY link, the largest datagram a
+        fragments, so the reassembly ceiling of a JTTY link is 448 octets, or
+        416 with the authenticator: 8 x 56 = 448 octets for an uncompressed
+        datagram and 8 x 55 = 440 octets of compressed residue, and, when the
+        four-octet authenticator of the "Authentication" section of
+        <xref target="I-D.pesce-ndas-morse"/> is in every PDU, 8 x 52 = 416
+        and 8 x 51 = 408. The NDAS MTU of a JTTY link, the largest datagram a
         station will reassemble, is as specified in the "MTU" section of
         <xref target="I-D.pesce-ndas-morse"/>, defaulting to 128 octets and
         never less than 68, and MUST NOT exceed the reassembly ceiling. A
@@ -413,13 +420,20 @@
 
         <t>A receiver detects a missing frame as follows. Once it has decoded
         a frame whose end-of-message bit is clear, it expects the next frame
-        to begin one frame period later, at the same frequency within the
-        tolerance of its synchronization search. It MUST abandon the
-        transmission, discarding every frame decoded so far, if at that
-        position it detects the synchronization vector but the frame fails the
-        CRC-12 or the checks of <xref target="t-native"/>; if it detects no
-        frame there at all, so that the interval to the next decoded frame
-        exceeds one frame period; or if a seventeenth frame would be needed.
+        to begin one frame period, 59 symbols, after that frame began, at the
+        same frequency. A receiver MUST NOT take as the next frame one that
+        begins more than 0.1 seconds from that instant or lies more than 10 Hz
+        from that frequency; these are the tolerances WSJT-X applies to
+        consecutive frames (<xref target="waveform"/>). It MAY apply tighter
+        ones, which need only cover its own timing and frequency estimation
+        error, since a conforming transmitter sends a transmission as one
+        continuous waveform. It MUST abandon the
+        transmission, discarding every frame decoded so far, if within those
+        tolerances it detects the synchronization vector but the frame fails
+        the CRC-12 or the checks of <xref target="t-native"/>; if it detects
+        no frame within them at all, so that the interval to the next decoded
+        frame exceeds one frame period; or if a seventeenth frame would be
+        needed.
         A frame that then arrives late MUST NOT be appended to the abandoned
         transmission. Likewise, a receiver that detects a synchronization
         vector whose frame fails to decode MUST discard the transmission, if
@@ -436,7 +450,10 @@
         Nothing in the JTTY framing detects that case, and header compression
         recomputes the checksums that would otherwise catch it in the
         datagram. It is caught by the NDAS frame check sequence, which is the
-        reason the profiles of <xref target="profiles"/> carry it.</t>
+        reason the profiles of <xref target="profiles"/> carry it. A marker
+        for the first frame was considered instead and not adopted, because
+        the frame check sequence also catches the residual undetected frame
+        errors of <xref target="validity"/>, which a marker would not.</t>
 
         <t>Where frame loss
         is frequent enough to make a sixteen-frame transmission unlikely to
@@ -450,12 +467,33 @@
         completes with probability p^16: at p = 0.95 that is 0.44, and at
         p = 0.99 it is 0.85. Splitting the same payload into four four-frame
         transmissions carried as four NDAS fragments gives a per-fragment
-        success of p^4 and allows the lost fragment alone to be retransmitted
-        under the ARQ profile of the "Optional ARQ Profile" section of <xref target="I-D.pesce-ndas-morse"/>. On any path where p is below about 0.98, four-frame
-        transmissions move more data per unit time than sixteen-frame ones
-        despite the extra NDAS headers and frame check sequences. An implementation SHOULD estimate p from
-        observed decodes and SHOULD adjust the PDU size accordingly, and MUST
-        make the resulting size visible to the operator.</t>
+        success of p^4 and, where ARQ is enabled, allows the lost fragment
+        alone to be retransmitted under the ARQ profile of the "Optional ARQ
+        Profile" section of <xref target="I-D.pesce-ndas-morse"/>, which
+        recommends ARQ disabled on this mapping by default. On any path where p
+        is below about 0.98, four-frame transmissions move more data per unit
+        time than sixteen-frame ones despite the extra NDAS headers and frame
+        check sequences.</t>
+
+        <t>Where ARQ is enabled, its acknowledgements tell the sender which
+        PDUs were lost, and the sender SHOULD then size its data PDUs as
+        follows. It keeps the outcomes of the last 32 data PDUs it sent, each
+        delivered if the first ACK covering it acknowledged it and lost
+        otherwise. Once it holds at least 8, it estimates p as
+        (D/N)^(1/n), where D of the N PDUs were delivered and n is their mean
+        frame count. It then chooses the frame count F that maximizes the
+        expected datagram octets per frame time, (A(F) - H) * p^F / F, where
+        A(F) = floor((30F - 2) / 8) is the largest PDU of F frames and H the
+        octets of header, frame check sequence and, if used, authenticator,
+        taking the larger F on a tie, and sends data PDUs of at most A(F)
+        octets. F ranges from the smallest frame count whose PDU still lets
+        eight fragments carry the NDAS MTU up to the configured maximum, so the
+        MTU never has to fall; if D is 0, the smallest is used. The choice is
+        made again after every outcome. With H = 3 it is six frames at
+        p = 0.95, eleven at 0.99 and fifteen, not sixteen, near 1. Without ARQ
+        the sender has no report of loss, and the maximum PDU size is an
+        operator setting. In either case an implementation MUST make the PDU
+        size in use visible to the operator.</t>
 
       </section>
 
@@ -747,7 +785,7 @@
         <tbody>
           <tr><td>rate, default settings</td><td>7.11 bit/s</td><td>4.27 bit/s</td><td>15.89 bit/s</td></tr>
           <tr><td>rate, fastest setting</td><td>21.3 bit/s at 60 WPM</td><td>16.0 bit/s at JS8 60</td><td>25.4 bit/s at 50 baud</td></tr>
-          <tr><td>sensitivity, 2500 Hz reference</td><td>30 percent of 32-octet PDUs received at 0 dB, measured; a human operator does better</td><td>-28 to -16 dB, published</td><td>-11.9 dB measured per frame; not published</td></tr>
+          <tr><td>sensitivity, 2500 Hz reference</td><td>30 percent of 32-octet PDUs received at 0 dB, measured; a human operator does better</td><td>-28 to -16 dB, published</td><td>-15.9 dB per frame, measured with the WSJT-X decoder; not published</td></tr>
           <tr><td>needs a shared clock</td><td>no</td><td>yes, to about 1 s</td><td>no</td></tr>
           <tr><td>forward error correction</td><td>none</td><td>LDPC(174,87)</td><td>tail-biting convolutional, R=1/2</td></tr>
           <tr><td>slotted</td><td>no</td><td>yes</td><td>no</td></tr>
@@ -763,8 +801,9 @@
       figure is the proportion of whole PDUs of one size received correctly
       at one signal-to-noise ratio; the JS8 figures are published 50 percent
       decode thresholds of the JS8Call decoder; and the JTTY figure is the
-      50 percent per-frame decode threshold of this document set's own
-      demodulator, not of WSJT-X. The row indicates ordering, not
+      50 percent per-frame decode threshold of the WSJT-X 3.2.0-rc1 decoder,
+      measured for this document (<xref target="impl-status"/>) rather than
+      published by the WSJT-X project. The row indicates ordering, not
       margins.</t>
 
       <t>The practical recommendation:</t>
@@ -845,7 +884,7 @@
 
         <t>Consequently, a station that cares which peer it is talking to MUST
         use the authentication extension of
-        the "Authentication and Integrity" section of <xref target="I-D.pesce-ndas-morse"/>. On this mapping that
+        the "Authentication" section of <xref target="I-D.pesce-ndas-morse"/>. On this mapping that
         is a stronger recommendation than on the others, and an implementation
         SHOULD enable it by default on a link whose peer is configured
         statically. Without it, any transmitter can inject arbitrary IP
@@ -879,72 +918,94 @@
 
     </section>
 
+    <section anchor="impl-status" removeInRFC="true"><name>Implementation Status</name>
+
+      <t>This section records the status of known implementations of the
+      protocol defined by this specification at the time of posting of this
+      Internet-Draft, and is based on a proposal described in
+      <xref target="RFC7942"/>. The description of implementations in this
+      section is intended to assist the IETF in its decision processes in
+      progressing drafts to RFCs. Please note that the listing of any
+      individual implementation here does not imply endorsement by the IETF.
+      Furthermore, no effort has been spent to verify the information
+      presented here that was supplied by IETF contributors. This is not
+      intended as, and must not be construed to be, a catalog of available
+      implementations or their features. Readers are advised to note that
+      other implementations may exist.</t>
+
+      <t>According to <xref target="RFC7942"/>, "this will allow reviewers
+      and working groups to assign due consideration to documents that have
+      the benefit of running code, which may serve as evidence of valuable
+      experimentation and feedback that have made the implemented protocols
+      more mature. It is up to the individual working groups to use this
+      information as they see fit".</t>
+
+      <dl newline="false" spacing="normal">
+        <dt>Implementation</dt>
+        <dd>The Python reference implementation described in
+        <xref target="app-impl"/>, written by the author.</dd>
+        <dt>Coverage</dt>
+        <dd>T-NATIVE at all four symbol rates, the T-TEXT codec and its
+        verification harness, the missing-frame detection of
+        <xref target="contiguity"/>, and the adaptive PDU sizing algorithm,
+        which is not yet fed by the NDAS engine's ARQ. It identifies in TEXT5
+        rather than with the RECOMMENDED call28 atom.</dd>
+        <dt>Verification against WSJT-X</dt>
+        <dd><t>No general release of WSJT-X includes JTTY at the time of
+        writing. Every check below was made against WSJT-X 3.2.0-rc1 (git tag
+        v3.2.0-rc1, commit 567ad29c), whose JTTY encoder, packer, simulator and
+        decoder were built from source; later development builds were not
+        checked. All used synthesized audio.</t>
+        <ul spacing="compact">
+          <li>Encoding: the tones WSJT-X's encoder generates for 2,038
+          payloads (all zeros, all ones, the 34 single-bit payloads and 2,000
+          random ones) are identical to the reference implementation's. This
+          confirms the CRC-12, the Gray map and the encoder register
+          convention of <xref target="waveform"/>; the comparison found that
+          the previous revision had stated the register convention mirrored,
+          and both it and the implementation were corrected.</li>
+          <li>Waveform: the reference modulator's output correlates with
+          WSJT-X's at 0.999 or better at all four symbol rates.</li>
+          <li>Decoding: WSJT-X's decoder decoded 50 of 50 four-frame T-NATIVE
+          transmissions synthesized by the reference implementation at -8 dB
+          at each of the four rates, and the reference implementation decoded
+          20 of 20 frames synthesized by WSJT-X's simulator at -8 dB.</li>
+          <li>Threshold: with 200 random single-frame T-NATIVE transmissions
+          per point, offset up to 20 Hz, in white noise referred to 2500 Hz,
+          WSJT-X's decoder reaches 50 percent at -15.9 dB at 31.25 baud,
+          -16.7 dB at 25, -15.3 dB at 37.5 and -13.8 dB at 50.</li>
+          <li>Latent rates: WSJT-X's own simulator and decoder exchanged a
+          nine-frame message 20 times out of 20 at -5 dB at each of the four
+          rates, so profiles 2 to 4 rest on WSJT-X's code, not only on this
+          implementation's.</li>
+          <li>T-TEXT: 24,629 five-character groups (10,000 random and the
+          rest derived from the control-phrase and short-message tokens) and
+          5,000 random messages of 1 to 16 groups went through WSJT-X's JTTY
+          packer and unpacker; every group took one TEXT5 frame and every
+          text came back exactly, so the verification of
+          <xref target="t-text-verify"/> passes for this release. T-TEXT
+          PDUs of 1, 10, 30, 48 and 49 octets sent through WSJT-X's simulator
+          at -5 dB were recovered from its decoder's display.</li>
+        </ul></dd>
+        <dt>Interoperability</dt>
+        <dd>None over the air. No NDAS link has been operated between two
+        stations, and no T-NATIVE transmission has been exchanged with WSJT-X
+        by radio.</dd>
+        <dt>Maturity</dt>
+        <dd>Prototype.</dd>
+        <dt>Licensing</dt>
+        <dd>BSD-3-Clause.</dd>
+        <dt>Availability</dt>
+        <dd>Not yet publicly released.</dd>
+        <dt>Contact</dt>
+        <dd>The author.</dd>
+      </dl>
+
+    </section>
+
     <section anchor="open-issues" removeInRFC="true"><name>Open Issues</name>
 
-      <ol spacing="normal">
-        <li>Every parameter in <xref target="bearer"/> comes from a third
-        party's reading of the WSJT-X source
-        <xref target="JTTYNOTES"/> rather than from a specification published by
-        the WSJT-X project, and from a release candidate at that. This
-        document now cites the source tree, including its source-encoding
-        document, at the release-candidate tag (<xref target="WSJTX"/>), but
-        someone should ask the project whether it intends to publish a stable
-        specification, and the parameters must be re-verified against the
-        first general release that includes JTTY.</li>
-        <li>Only the source encoding has been checked against WSJT-X: the
-        reference implementation reproduces both published golden vectors,
-        which are 34-bit payloads. The CRC-12 bit ordering, the
-        convolutional encoder's register convention and output order, and the
-        tone mapping of <xref target="waveform"/> have not been checked against
-        tones generated by WSJT-X. Encoding a few payloads with WSJT-X and
-        comparing the 59 tones would settle them.</li>
-        <li>JTTY's decode threshold is still not published by the WSJT-X
-        project. The -11.9 dB in <xref target="tbl-compare"/> is now a
-        measurement, but of this document set's own simple non-coherent
-        demodulator rather than of WSJT-X. Measuring WSJT-X itself, by feeding
-        its reference decoder synthesized frames at known signal-to-noise
-        ratios, remains the single most useful experiment left in this document
-        set, because the bearer-selection advice of
-        <xref target="selection"/> turns on the answer.</li>
-        <li>The NDAS frame check sequence is carried in every profile because
-        JTTY has no start-of-transmission marker
-        (<xref target="contiguity"/>). If a cheap marker can be found, for
-        example a distinguished first frame, a future revision could define a
-        profile that omits the frame check sequence and recovers its two
-        octets per PDU.</li>
-        <li>The listen-before-transmit interval is the one specified in
-        <xref target="I-D.pesce-ndas-morse"/>, which forbids shortening it.
-        JTTY's receiver detects an in-progress transmission reliably within one
-        frame, 1.9 seconds, so a shorter interval specific to this bearer may
-        be justifiable; any such change belongs in the "Channel Access" section
-        of <xref target="I-D.pesce-ndas-morse"/> rather than here.</li>
-        <li>The latent symbol rates of <xref target="latent"/> are inferred from
-        the receiver accepting four values for samples-per-symbol. Whether the
-        transmitter, the synchronization search and the candidate windowing all
-        work at 50 baud is untested. Profiles 2 through 4 should be treated as
-        provisional.</li>
-        <li>T-TEXT's mandatory verification
-        (<xref target="t-text-verify"/>) may simply fail, in which case the
-        profile is unusable and should be removed rather than carried as dead
-        text. Running it is cheap and should happen before the next
-        revision.</li>
-        <li>The adaptive PDU sizing recommended in
-        <xref target="contiguity"/> is specified as a SHOULD with no algorithm.
-        Either give an algorithm or demote it to operational advice.</li>
-        <li>No interoperability testing has been performed, and no
-        implementation of T-NATIVE has been tested against WSJT-X over the
-        air.</li>
-        <li>The missing-frame detection of <xref target="contiguity"/>
-        depends on detecting a synchronization vector whose frame then fails to
-        decode, and on a tolerance for "one frame period later" that this
-        document does not yet state. Both should be given numerically once
-        they have been measured.</li>
-        <li>No measurement has been made of how any of these links behaves
-        under the delay-tolerant architecture of <xref target="RFC4838"/> that
-        the "Delay- and Disruption-Tolerant Networking" section of <xref target="I-D.pesce-ndas-morse"/> recommends carrying
-        over them. The recommendation follows from the architecture and is
-        untested in practice.</li>
-      </ol>
+      <t>There are no open issues in this revision.</t>
 
     </section>
 
@@ -1019,14 +1080,11 @@
           <refcontent>QEX, July/August 2020, pp. 7-17</refcontent>
         </reference>
 
-        <reference anchor="RFC4838" target="https://www.rfc-editor.org/info/rfc4838">
-          <front><title>Delay-Tolerant Networking Architecture</title>
-            <author initials="V." surname="Cerf"/><author initials="S." surname="Burleigh"/>
-            <author initials="A." surname="Hooke"/><author initials="L." surname="Torgerson"/>
-            <author initials="R." surname="Durst"/><author initials="K." surname="Scott"/>
-            <author initials="K." surname="Fall"/><author initials="H." surname="Weiss"/>
-            <date year="2007" month="April"/></front>
-          <seriesInfo name="RFC" value="4838"/>
+        <reference anchor="RFC7942" target="https://www.rfc-editor.org/info/rfc7942">
+          <front><title>Improving Awareness of Running Code: The Implementation Status Section</title>
+            <author initials="Y." surname="Sheffer"/><author initials="A." surname="Farrel"/>
+            <date year="2016" month="July"/></front>
+          <seriesInfo name="BCP" value="205"/><seriesInfo name="RFC" value="7942"/>
         </reference>
 
       </references>
@@ -1035,9 +1093,11 @@
     <section anchor="app-tones"><name>Worked Frame Construction</name>
 
       <t>This appendix shows the construction of one T-NATIVE frame so that an
-      implementation can be checked against it. The values are produced by the
-      reference implementation and MUST be re-derived against the WSJT-X release
-      in use before being trusted; see <xref target="open-issues"/>.</t>
+      implementation can be checked against it. The tones at the end were
+      generated by the encoder of WSJT-X 3.2.0-rc1 and agree with those of the
+      reference implementation of <xref target="app-impl"/>; like every
+      parameter of <xref target="bearer"/>, they are to be re-derived against
+      the WSJT-X release in use.</t>
 
       <t>Take the three octets <tt>0x00 0x45 0x00</tt>: a short header
       with C = SOLE, LID = 0 and SEQ = 0, followed by the first two octets of an
@@ -1085,16 +1145,16 @@
       ordinary JTTY listener, consistent with the absence of confidentiality
       discussed in <xref target="sec"/>.</t>
 
-      <t>The reference implementation's source encoder reproduces both
-      34-bit golden vectors that WSJT-X publishes in its source tree,
-      <tt>TEXT5 HELLO</tt> and <tt>CQ K1ABC CQ</tt> (<xref target="t-native"/>).
-      Those vectors exercise the source encoding only. The implementation's
-      tests take payloads such as this one on through CRC-12, the tail-biting
-      convolutional encoder, the Gray map and the 46 data tones, but check
-      those stages only for self-consistency (round trips, error correction
-      and tail-biting closure), not against WSJT-X output; see
-      <xref target="open-issues"/>. Reproducing the tone sequences here would
-      be of little value until they can be verified.</t>
+      <t>The CRC-12 of the 34 payload bits is 0xD97, which completes the
+      46 information bits. The tail-biting encoder and the Gray map of
+      <xref target="waveform"/> turn them into 46 data symbols, which follow
+      the synchronization vector, giving the 59 tones</t>
+
+      <artwork type="ascii-art"><![CDATA[
+    sync:  0 2 2 3 0 0 3 2 1 3 1 2 0
+    data:  0 1 1 2 2 3 3 3 2 0 0 2 3 2 0 1 1 2 3 0 0 1 2
+           3 2 1 2 0 0 0 2 1 1 0 2 2 1 1 1 1 0 2 1 3 1 1
+]]></artwork>
 
     </section>
 
@@ -1106,10 +1166,10 @@
       <ul spacing="normal">
         <li>the TEXT5 source encoder and decoder, including the 64-character
         alphabet and the 34-bit payload construction of
-        <xref target="t-native"/>, verified against both published golden
-        vectors;</li>
+        <xref target="t-native"/>, verified against the TEXT5 and call28
+        golden vectors WSJT-X publishes;</li>
         <li>CRC-12 with generator 0x80F, implemented as specified in
-        <xref target="waveform"/> and not yet verified against WSJT-X;</li>
+        <xref target="waveform"/>;</li>
         <li>the tail-biting convolutional encoder with generators octal 1167 and
         1545, and a Viterbi decoder over the 512-state trellis with the
         tail-biting closure requirement, which is simpler than the list decoder
@@ -1122,12 +1182,12 @@
         synchronization vector, producing real audio or complex baseband, built
         with the same frequency-pulse superposition that
         <xref target="FT4FT8"/> describes for FT8 and that JTTY reuses with a
-        different shaping parameter;</li>
+        different shaping parameter, and matching WSJT-X's own waveform;</li>
         <li>a non-coherent demodulator with a synchronization correlator over
         frequency and time offset, measured at a 50 percent per-frame threshold
         of -11.9 dB in 2500 Hz, and decoding all ten frames of a 34-octet PDU
-        at -10 dB. It is adequate for a bench test and not competitive with
-        WSJT-X on a weak signal. One implementation note is worth passing on:
+        at -10 dB. It is adequate for a bench test and about 4 dB short of
+        the -15.9 dB of WSJT-X's decoder. One implementation note is worth passing on:
         a search for the best-scoring synchronization vector in a window
         spanning more than one frame period will sometimes lock onto the second
         frame of a transmission rather than the first, since every frame carries
@@ -1135,8 +1195,11 @@
         The search must take the earliest sync that passes the gate, not the
         best;</li>
         <li>the T-TEXT codec and the verification harness of
-        <xref target="t-text-verify"/>, which requires a WSJT-X installation to
-        run against;</li>
+        <xref target="t-text-verify"/>, which runs against a packer built from
+        the WSJT-X release in use;</li>
+        <li>the missing-frame detection of <xref target="contiguity"/>, with
+        tolerances of half a symbol and 3.125 Hz, and its adaptive PDU sizing,
+        which awaits connection to the ARQ of the NDAS engine;</li>
         <li>a loopback harness with additive white Gaussian noise, so the
         mapping can be exercised without a radio or a licence.</li>
       </ul>

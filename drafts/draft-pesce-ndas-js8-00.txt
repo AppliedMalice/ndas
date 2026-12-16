@@ -95,16 +95,16 @@ Table of Contents
        5.2.1.  Encoding  . . . . . . . . . . . . . . . . . . . . . .  11
        5.2.2.  Interface . . . . . . . . . . . . . . . . . . . . . .  12
        5.2.3.  Alphabet Calibration  . . . . . . . . . . . . . . . .  13
-       5.2.4.  The Cost of J-API . . . . . . . . . . . . . . . . . .  14
-   6.  Slot Discipline . . . . . . . . . . . . . . . . . . . . . . .  14
+       5.2.4.  The Cost of J-API . . . . . . . . . . . . . . . . . .  13
+   6.  Slot Discipline . . . . . . . . . . . . . . . . . . . . . . .  15
    7.  The Time Reference Problem  . . . . . . . . . . . . . . . . .  17
-   8.  Station Identification  . . . . . . . . . . . . . . . . . . .  18
-   9.  Expected Performance  . . . . . . . . . . . . . . . . . . . .  18
+   8.  Station Identification  . . . . . . . . . . . . . . . . . . .  19
+   9.  Expected Performance  . . . . . . . . . . . . . . . . . . . .  19
    10. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  20
-   11. Security Considerations . . . . . . . . . . . . . . . . . . .  20
-     11.1.  Time as an Attack Surface  . . . . . . . . . . . . . . .  20
-     11.2.  The JS8Call API Is Unauthenticated . . . . . . . . . . .  21
-     11.3.  Injected and Spliced Burst Frames  . . . . . . . . . . .  21
+   11. Security Considerations . . . . . . . . . . . . . . . . . . .  21
+     11.1.  Time as an Attack Surface  . . . . . . . . . . . . . . .  21
+     11.2.  The JS8Call API Is Unauthenticated . . . . . . . . . . .  22
+     11.3.  Injected and Spliced Burst Frames  . . . . . . . . . . .  22
      11.4.  Transmit Queue Exhaustion  . . . . . . . . . . . . . . .  22
 
 
@@ -118,7 +118,7 @@ Internet-Draft                IPv4 over JS8                December 2026
    Acknowledgements  . . . . . . . . . . . . . . . . . . . . . . . .  23
    References  . . . . . . . . . . . . . . . . . . . . . . . . . . .  23
      Normative References  . . . . . . . . . . . . . . . . . . . . .  23
-     Informative References  . . . . . . . . . . . . . . . . . . . .  24
+     Informative References  . . . . . . . . . . . . . . . . . . . .  23
    Appendix A.  Reference Implementation Notes . . . . . . . . . . .  24
    Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  25
 
@@ -340,26 +340,31 @@ Internet-Draft                IPv4 over JS8                December 2026
 
    12-bit check and then exclusive-ORs it with the constant 42 (decimal)
    before transmission and before comparison on receipt.  A J-NATIVE
-   frame uses a different constant, denoted JS8-NDAS-MASK, in place of
-   42, so an unmodified JS8Call finds that the check fails and discards
-   the frame silently, exactly as it discards noise.  A J-NATIVE
-   receiver decodes each candidate once and tests the check against both
-   constants: a match with 42 is an ordinary JS8 frame, a match with
-   JS8-NDAS-MASK is an NDAS frame.  The cost is that a wrongly decoded
-   frame has two chances, rather than one, of passing a check, which
-   doubles the small residual error rate discussed in Section 3.1; it
-   costs no payload.
+   frame uses a different constant, JS8-NDAS-MASK, in place of 42, so an
+   unmodified JS8Call finds that the check fails and discards the frame
+   silently, exactly as it discards noise.  A J-NATIVE receiver decodes
+   each candidate once and tests the check against both constants: a
+   match with 42 is an ordinary JS8 frame, a match with JS8-NDAS-MASK is
+   an NDAS frame.  The cost is that a wrongly decoded frame has two
+   chances, rather than one, of passing a check, which doubles the small
+   residual error rate discussed in Section 3.1; it costs no payload.
+
+   JS8-NDAS-MASK is 0x5A5 (1445 decimal).  Any 12-bit value other than
+   42 and 0 would serve equally well against random errors; this one
+   differs from 42 in seven of its twelve bit positions.
+   Implementations of J-NATIVE MUST use 0x5A5 and MUST NOT use 42.
 
    In a J-NATIVE frame all 72 bits of the message field are opaque to
    JS8 and are interpreted as specified in Section 4.  The three
-   transmission-type bits MUST be sent as zero and MUST be ignored on
-   receipt; they are reserved for future use.
-
-   JS8-NDAS-MASK is a placeholder, not an assigned value; see
-   Section 10.  Until a value is agreed, implementations of J-NATIVE
-   MUST be configurable with the value to use, MUST NOT use 42, and
-   SHOULD be operated only on a pre-arranged frequency agreed with the
-   other station.
+   transmission-type bits carry an unsigned integer from 0 to 7 in
+   information bits 72, 73 and 74, most significant bit first.  Those
+   are the positions in which JS8Call places the low three bits of its
+   frame type, so the bit of weight 4 is where JS8Call sends its data
+   flag, the bit of weight 2 its last-frame flag, and the bit of weight
+   1 its first-frame flag (function encode in JS8.cpp).  In the frame
+   bearing E of Section 4 the integer is the length of the final segment
+   minus one; in every other frame it MUST be zero, and a receiver MUST
+   discard the burst if it is not.
 
    The payload available to NDAS is therefore 72 bits, nine octets, per
    frame.
@@ -380,12 +385,7 @@ Internet-Draft                IPv4 over JS8                December 2026
 
    The first octet of the 72-bit frame payload is the burst header:
 
-                        0   1   2   3   4   5   6   7
-                      +---+---+---+---+---+---+---+---+
-                      | S | E |  BID  |     INDEX     |
-                      +---+---+---+---+---+---+---+---+
 
-   S (bit 0), Start  Set in the first frame of a burst.  INDEX MUST be 0
 
 
 
@@ -394,6 +394,12 @@ Pesce                     Expires 19 June 2027                  [Page 7]
 Internet-Draft                IPv4 over JS8                December 2026
 
 
+                        0   1   2   3   4   5   6   7
+                      +---+---+---+---+---+---+---+---+
+                      | S | E |  BID  |     INDEX     |
+                      +---+---+---+---+---+---+---+---+
+
+   S (bit 0), Start  Set in the first frame of a burst.  INDEX MUST be 0
       in that frame.
 
    E (bit 1), End  Set in the last frame of a burst.  A single-frame
@@ -409,13 +415,16 @@ Internet-Draft                IPv4 over JS8                December 2026
 
    The remaining eight octets carry a segment of the NDAS PDU.  All
    segments except the last are exactly eight octets.  The last segment
-   is one to eight octets, and its length is not transmitted: because
-   the NDAS PDU length is determinable from the PDU itself -- the header
-   gives the type, the type gives the frame check sequence width, and
-   for data PDUs the payload length follows from the compression rule or
-   the IP header -- the receiver knows where the PDU ends and treats any
-   trailing octets of the final frame as padding.  Padding octets MUST
-   be zero and a receiver MUST discard the burst if they are not.
+   is one to eight octets, and its length minus one is carried in the
+   transmission-type bits of the frame bearing E (Section 3.3), which
+   are zero in every other frame.  The PDU length is therefore eight
+   times the INDEX of the frame bearing E, plus the length of the last
+   segment.  It has to be transmitted: with the NDAS frame check
+   sequence omitted, as J-NATIVE omits it, the length of a compressed
+   PDU or of a fragment cannot be recovered from the PDU itself, since a
+   trailing zero octet of payload looks exactly like padding.  Octets of
+   the final frame after the last segment are padding; they MUST be zero
+   and a receiver MUST discard the burst if they are not.
 
    A receiver reassembles a burst when it has received frames with the
    same BID at every index from 0 to the index of the frame bearing E,
@@ -429,15 +438,6 @@ Internet-Draft                IPv4 over JS8                December 2026
    E alone is six bits -- but none leaves the segment octet-aligned, and
    the complexity of a non-aligned segment is not worth 3 percent on a
    link whose dominant cost is elsewhere.
-
-
-
-
-
-
-
-
-
 
 
 
@@ -602,14 +602,14 @@ Internet-Draft                IPv4 over JS8                December 2026
 
        A B C D E F G H I K L M N O P R S T U V W Y 0 1 2 3 4 5 6 7 8 9
 
-
-
-
-
-
-
-
-
+   so that the character at index i carries the value i.  J, Q, X and Z
+   are removed because JS8's text encoding is a frequency-weighted
+   variable-length code and those four are the least frequent letters of
+   English, so they occupy the longest codes.  This is a heuristic, and
+   is weaker than it looks: at Normal speed JS8Call packs each data
+   frame with whichever of its Huffman code and its dense code fits more
+   characters, and at the other speeds it uses the dense code alone
+   [JS8CALL], so the cost of a character depends on the speed.  In the
 
 
 
@@ -618,15 +618,11 @@ Pesce                     Expires 19 June 2027                 [Page 11]
 Internet-Draft                IPv4 over JS8                December 2026
 
 
-   so that the character at index i carries the value i.  J, Q, X and Z
-   are removed because JS8's text encoding is a frequency-weighted
-   variable-length code and those four are the least frequent letters of
-   English, so they occupy the longest codes.  This is a heuristic, not
-   a measurement, and is weaker than it looks: at Normal speed JS8Call
-   packs each data frame with whichever of its Huffman code and its
-   dense code fits more characters, and at the other speeds it uses the
-   dense code alone [JS8CALL], so the cost of a character depends on the
-   speed; see Section 5.2.3.
+   Huffman code of [JS8CALL], J, Q, X and Z cost 7 bits, as do several
+   retained characters, and the digits 4 and 6 to 9 cost 8; in the dense
+   code, every character of the alphabet except A, E, I, N, O, S and T
+   costs 9 bits unless it is part of a word in the code's dictionary.
+   See Section 5.2.3 and Section 5.2.4.
 
    The encoded text is prefixed with the two characters ND and sent as a
    JS8Call directed message to the peer's call sign, that is, by
@@ -666,6 +662,10 @@ Internet-Draft                IPv4 over JS8                December 2026
       requirement.
 
    STATION.GET_CALLSIGN, MODE.GET_SPEED, RIG.GET_FREQ  Used to learn the
+      configured call sign, speed and dial frequency, answered by
+      STATION.CALLSIGN, MODE.SPEED and RIG.FREQ respectively.  An
+      implementation MUST read these from JS8Call rather than configure
+      them separately, to avoid the two disagreeing.  JS8Call also sends
 
 
 
@@ -674,10 +674,6 @@ Pesce                     Expires 19 June 2027                 [Page 12]
 Internet-Draft                IPv4 over JS8                December 2026
 
 
-      configured call sign, speed and dial frequency, answered by
-      STATION.CALLSIGN, MODE.SPEED and RIG.FREQ respectively.  An
-      implementation MUST read these from JS8Call rather than configure
-      them separately, to avoid the two disagreeing.  JS8Call also sends
       STATION.STATUS unprompted on changes of state, carrying frequency
       and speed; that message does not carry the call sign, and
       STATION.GET_STATUS returns only the operator's free-text status
@@ -700,7 +696,8 @@ Internet-Draft                IPv4 over JS8                December 2026
 5.2.3.  Alphabet Calibration
 
    The default alphabet of Section 5.2.1 is chosen by inference from
-   English letter frequency, not by measuring JS8's encoder.
+   English letter frequency, not by measuring JS8's encoder, and an
+   encoder other than that of [JS8CALL] may rank characters differently.
    Implementations SHOULD provide a calibration procedure that measures
    the real cost, as follows: for each candidate character, submit to
    JS8Call a message consisting of the two-character prefix followed by
@@ -716,12 +713,15 @@ Internet-Draft                IPv4 over JS8                December 2026
    than of the protocol, and will change between versions.  It is a good
    reason to prefer J-NATIVE.
 
+5.2.4.  The Cost of J-API
 
-
-
-
-
-
+   J-API is slower than J-NATIVE, and the loss comes from three places.
+   First, the call signs travel in a frame of their own: JS8Call packs
+   <peercall> and the following space as a directed frame, carrying both
+   call signs and the command "space" (free text), and the PDU text
+   begins in the second frame.  A compound call sign at either end makes
+   that two frames.  Second, five payload bits are carried in one text
+   character, and a character of the default alphabet costs 3 to 8 bits
 
 
 
@@ -730,30 +730,61 @@ Pesce                     Expires 19 June 2027                 [Page 13]
 Internet-Draft                IPv4 over JS8                December 2026
 
 
-5.2.4.  The Cost of J-API
+   in JS8Call's Huffman code, and 5 or 9 bits in its dense code unless
+   it is part of a dictionary word; each data frame also loses at least
+   one bit to padding, and at Normal two more to a code selector.
+   Third, the two-character prefix costs 11 bits of Huffman code or 14
+   of dense code per PDU.
 
-   J-API is slower than J-NATIVE by a factor of roughly 1.7 to 2.5, and
-   the loss comes from three places.  First, five payload bits are
-   carried in one text character, and a text character costs between 2.5
-   and 14 bits of frame budget in JS8's variable-length encoding; even
-   at the favourable end this is a loss.  Second, a JS8Call directed
-   message carries the sender's call sign, which costs part of the first
-   frame.  Third, the two-character prefix costs ten bits of frame
-   budget per PDU.
+   The figures below were computed, not measured on air: the text
+   packing of [JS8CALL] (buildMessageFrames, packDataMessage and
+   packFastDataMessage in varicode.cpp, and the dense code of jsc.cpp)
+   was applied to the J-API text of 1000 random PDUs of each size,
+   uniformly distributed, with a non-compound call sign at each end.
+   Because the dense code matches words of its dictionary, the count
+   depends on the content of the PDU; the table gives the mean and, in
+   parentheses, the range.
 
-   The honest estimate, pending measurement, is that a J-API link
-   delivers 40 to 60 percent of the corresponding J-NATIVE goodput: on
-   the order of 1.7 to 2.6 bit/s at Normal speed.  Implementations
-   SHOULD report measured goodput to the operator rather than a computed
-   figure, and Section 12 records that the figures in this section need
-   replacing with measurements.
+      +============+==========+===============+=====================+
+      |        PDU | J-NATIVE | J-API, Normal | J-API, other speeds |
+      +============+==========+===============+=====================+
+      |  15 octets |        2 |     4.0 (3-4) |           4.2 (4-5) |
+      +------------+----------+---------------+---------------------+
+      |  22 octets |        3 |     5.0 (4-5) |           5.8 (5-6) |
+      +------------+----------+---------------+---------------------+
+      |  66 octets |        9 |  11.5 (11-12) |        13.8 (13-15) |
+      +------------+----------+---------------+---------------------+
+      | 128 octets |       16 |  20.8 (20-22) |        25.2 (23-27) |
+      +------------+----------+---------------+---------------------+
+
+         Table 4: JS8 frames per PDU, J-NATIVE and J-API, computed
+                     with the encoder of JS8Call v2.3.1
+
+   For a full 128-octet PDU, transmitting in consecutive slots, J-API
+   therefore delivers 3.28 bit/s at Normal, 77 percent of the 4.27 bit/s
+   of J-NATIVE, because at Normal JS8Call chooses the better of its two
+   codes for each frame.  At the other speeds it uses the dense code
+   alone and J-API delivers 63 percent of J-NATIVE: 1.35 bit/s at Slow,
+   4.06 at Fast, 6.76 at JS8 40 and 10.14 at JS8 60.  Short PDUs fare
+   worse, because the directed frame is a fixed cost: a PDU that fits
+   one J-NATIVE frame takes two or three J-API frames.  The figures hold
+   for that release only, since the text encoder is a property of the
+   application (Section 5.2.3), and implementations SHOULD report
+   measured goodput to the operator.
 
    What J-API buys for that is substantial and should not be dismissed:
-   no modem to write, no check constant to agree, full interoperability
-   with the JS8Call ecosystem including its message relaying and store-
-   and-forward inbox, and an operator interface that an experienced JS8
-   operator already understands.  For a first deployment it is the right
-   choice.
+   no modem to write, full interoperability with the JS8Call ecosystem
+   including its message relaying and store-and-forward inbox, and an
+   operator interface that an experienced JS8 operator already
+   understands.  For a first deployment it is the right choice.
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 14]
+
+Internet-Draft                IPv4 over JS8                December 2026
+
 
 6.  Slot Discipline
 
@@ -778,14 +809,6 @@ Internet-Draft                IPv4 over JS8                December 2026
    compute this from the call signs they exchanged in HELLO, or from
    their static configuration.
 
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 14]
-
-Internet-Draft                IPv4 over JS8                December 2026
-
-
    Consequences and requirements:
 
    *  A station MUST NOT transmit in a slot allocated to its peer, even
@@ -796,16 +819,28 @@ Internet-Draft                IPv4 over JS8                December 2026
       This is a real cost and is the principal disadvantage of a slotted
       bearer for IP carriage.
 
-   *  A station MAY transmit in a slot allocated to its peer if the peer
-      has signalled that it has nothing to send.  No mechanism for that
-      signal is defined in this revision; see Section 12.
+   *  There is no mechanism by which a station yields its slots to a
+      peer with a backlog.  Each station owns its slots, and a station
+      with nothing to send leaves its own slot empty.  Allocations other
+      than even/odd, such as giving a busy gateway three slots in four,
+      are out of scope of this document.
 
-   *  On a link where one station is a gateway serving mostly inbound
-      traffic, the operator SHOULD consider an asymmetric arrangement in
-      which the busy station takes three of every four slots, configured
-      identically at both ends, subject to the duty-cycle limit
-      discussed in Section 12.  This document does not define a way to
-      negotiate it.
+   *  A station that transmits in every one of its own slots is on the
+      air for its transmit time in every two slot periods: 42 percent of
+      wall-clock time at Slow and Normal, 40 percent at Fast, 33 percent
+      at JS8 40 and 32 percent at JS8 60 (Table 1).  That is within the
+      default 50 percent duty-cycle cap of the "Channel Access" section
+      of [I-D.pesce-ndas-morse], which therefore does not constrain a
+      J-NATIVE link at its default.  Where a lower cap is configured, a
+      station MUST enforce it by leaving some of its own slots unused.
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 15]
+
+Internet-Draft                IPv4 over JS8                December 2026
+
 
    *  Where more than two stations share a frequency, slot discipline
       between links is not defined and collisions will occur.  JS8's
@@ -828,19 +863,6 @@ Internet-Draft                IPv4 over JS8                December 2026
       of its own slot boundaries, and MUST defer as that section
       specifies if it detects a signal.  Deferral periods are rounded up
       to whole slot periods.
-
-
-
-
-
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 15]
-
-Internet-Draft                IPv4 over JS8                December 2026
-
 
    *  Active link.  Thereafter a station transmits in each of its own
       slots in which it has traffic, unless during the preceding slot or
@@ -866,6 +888,16 @@ Internet-Draft                IPv4 over JS8                December 2026
    select a slot.  A J-API link is therefore operated half duplex, by
    turn-taking, with slot timing left to JS8Call:
 
+
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 16]
+
+Internet-Draft                IPv4 over JS8                December 2026
+
+
    *  An implementation MUST NOT submit a message to JS8Call while a
       message from its peer is being received: from the first
       RX.ACTIVITY event at the peer's frequency offset until the
@@ -877,7 +909,22 @@ Internet-Draft                IPv4 over JS8                December 2026
       has returned to receive.
 
    *  It MUST NOT submit a message while its own previous message is
-      still being transmitted, as indicated by RIG.PTT events.
+      still being transmitted, as indicated by RIG.PTT events.  An
+      implementation that observes no RIG.PTT event for a message MUST
+      assume that the message occupies F = 1 + ceil(C / 6) consecutive
+      slots from the first slot boundary after submission, where C is
+      the number of characters after the peer's call sign and the space,
+      and that its transmission completed one slot period after the last
+      of them: (F + 2) slot periods after the start of the slot in which
+      it was submitted.  For the default alphabet F is never less than
+      the frame counts computed in Section 5.2.4.  The same completion
+      time applies to any timer that starts at the end of a
+      transmission.
+
+   *  The duty-cycle cap applies to the frames of a message, which
+      JS8Call sends in consecutive slots; an implementation MUST NOT
+      submit a message whose transmit time would exceed it, counting F
+      frames as in the previous item.
 
    *  Before each submission it MUST apply the channel-acquisition step
       above, treating RX.ACTIVITY and RX.SPOT events from stations other
@@ -889,15 +936,6 @@ Internet-Draft                IPv4 over JS8                December 2026
    as lost PDUs, and it is mitigated by the random deferral of the
    "Channel Access" section of [I-D.pesce-ndas-morse].
 
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 16]
-
-Internet-Draft                IPv4 over JS8                December 2026
-
-
 7.  The Time Reference Problem
 
    This section exists because the failure mode it describes will, in
@@ -908,6 +946,14 @@ Internet-Draft                IPv4 over JS8                December 2026
    approximately one second at Slow, Normal and Fast, and more tightly
    at JS8 40 and JS8 60.  The usual source of that agreement is the
    Network Time Protocol, which requires exactly the infrastructure
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 17]
+
+Internet-Draft                IPv4 over JS8                December 2026
+
+
    whose absence motivates using HF radio in the first place.  A JS8
    link between two stations with no network connection and no other
    time source will not work, and will fail in a way that looks like a
@@ -946,14 +992,6 @@ Internet-Draft                IPv4 over JS8                December 2026
       which the station adjusts its own offset from the observed timing
       of decoded transmissions by other stations.  This is the only
       method on the list that requires no additional hardware and no
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 17]
-
-Internet-Draft                IPv4 over JS8                December 2026
-
-
       infrastructure, and it works as long as at least one station on
       the band has good time.  It cannot bootstrap a two-station link
       where both are wrong.
@@ -964,6 +1002,14 @@ Internet-Draft                IPv4 over JS8                December 2026
    [I-D.pesce-ndas-morse] or the JTTY mapping of [I-D.pesce-ndas-jtty],
    neither of which requires any shared time reference at all.  JS8 is
    the better bearer when time is available and the worse bearer when it
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 18]
+
+Internet-Draft                IPv4 over JS8                December 2026
+
+
    is not, and a deployment that cannot be sure which case it is in
    SHOULD provision more than one mapping.  An implementation SHOULD be
    able to fall back from JS8 to JTTY or Morse on the same radio, and
@@ -1002,19 +1048,23 @@ Internet-Draft                IPv4 over JS8                December 2026
    gives the rate a station achieves while it is transmitting in _every
    consecutive slot_: 64 payload bits per slot period.  Under the even/
    odd slot allocation of Section 6 a station owns only half the slots,
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 18]
-
-Internet-Draft                IPv4 over JS8                December 2026
-
-
    so the rate it actually achieves is half the table figure -- 2.13
    bit/s per direction at Normal speed, not 4.27 -- and the two
    directions together still total the table figure.  Every time in
-   Table 4 is therefore doubled relative to a consecutive-slot
+   Table 5 is therefore doubled relative to a consecutive-slot
    calculation, and the table states the doubled value.
+
+
+
+
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 19]
+
+Internet-Draft                IPv4 over JS8                December 2026
+
 
           +==========================+==========+========+======+
           | Payload                  | NDAS PDU | frames | time |
@@ -1035,7 +1085,7 @@ Internet-Draft                IPv4 over JS8                December 2026
           | NDAS-fragmented          |     + 69 |        |  min |
           +--------------------------+----------+--------+------+
 
-               Table 4: Time to move representative payloads,
+               Table 5: Time to move representative payloads,
              J-NATIVE at Normal speed, with compression rules 1
                  and 2 provisioned, under the even/odd slot
                 allocation of Section 6 (one frame per 30 s)
@@ -1059,18 +1109,18 @@ Internet-Draft                IPv4 over JS8                December 2026
    the "Transport and Application Guidance" section of
    [I-D.pesce-ndas-morse].
 
-
-
-Pesce                     Expires 19 June 2027                 [Page 19]
-
-Internet-Draft                IPv4 over JS8                December 2026
-
-
 10.  IANA Considerations
 
    This document requests the registration of one value in the "NDAS
    Bearer Mappings" registry created by [I-D.pesce-ndas-morse]: the name
    JS8, described as "JS8 frame mapping", referencing this document.
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 20]
+
+Internet-Draft                IPv4 over JS8                December 2026
+
 
    Profile identifiers for this mapping, as listed in Table 3, are
    scoped to the mapping and are not separately registered; the "NDAS
@@ -1078,16 +1128,10 @@ Internet-Draft                IPv4 over JS8                December 2026
    profile identifiers are registered in the document specifying the
    mapping.
 
-   This document requests no other IANA action.  The check constant
-   denoted JS8-NDAS-MASK in Section 3.3 is not an IANA-administered
-   value, and JS8 has no registry from which it could be assigned.  This
-   document can be published with it unassigned, in which case J-NATIVE
-   uses a value configured identically at both ends of a link, as
-   Section 3.3 already requires.  If a value has been agreed with the
-   maintainers of [JS8CALL] by the time of publication, so that no
-   future JS8 variant will use it, the RFC Editor is asked to substitute
-   it for JS8-NDAS-MASK; otherwise the placeholder and the configuration
-   requirement stand.
+   This document requests no other IANA action.  The check constant JS8-
+   NDAS-MASK is fixed by this document as 0x5A5 (Section 3.3).  It is
+   not an IANA-administered value, and JS8 has no registry from which it
+   could be assigned, so no registry is needed.
 
 11.  Security Considerations
 
@@ -1112,16 +1156,6 @@ Internet-Draft                IPv4 over JS8                December 2026
    channel -- is indistinguishable from a propagation failure, so the
    station's operator is unlikely to diagnose it as an attack.
 
-
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 20]
-
-Internet-Draft                IPv4 over JS8                December 2026
-
-
    An implementation MUST log the time source and the magnitude of every
    adjustment it accepts, SHOULD refuse a single adjustment larger than
    the time-error bound of Section 7 without operator confirmation, and
@@ -1130,6 +1164,19 @@ Internet-Draft                IPv4 over JS8                December 2026
    accept a timing estimate derived from a single peer, since that peer
    may be the attacker; it SHOULD require agreement among at least three
    independently decoded stations.
+
+
+
+
+
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 21]
+
+Internet-Draft                IPv4 over JS8                December 2026
+
 
 11.2.  The JS8Call API Is Unauthenticated
 
@@ -1163,21 +1210,6 @@ Internet-Draft                IPv4 over JS8                December 2026
    J-API-FCS rather than J-API, and SHOULD enable the authentication
    extension with either profile.
 
-
-
-
-
-
-
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 21]
-
-Internet-Draft                IPv4 over JS8                December 2026
-
-
 11.4.  Transmit Queue Exhaustion
 
    Because JS8Call's transmit queue cannot be flow controlled from the
@@ -1193,39 +1225,7 @@ Internet-Draft                IPv4 over JS8                December 2026
 
    This section is to be removed before publishing as an RFC.
 
-   1.  An earlier revision asked the JS8Call maintainers for a frame
-       type value for NDAS frames.  The JS8Call source shows that no
-       such value exists: every frame type and every transmission-type
-       flag value is in use, and JS8Call displays frames it cannot
-       interpret rather than discarding them (Section 3.3).  This
-       revision instead distinguishes NDAS frames by the constant with
-       which the check is exclusive-ORed, which needs no change to
-       JS8Call and costs no payload.  That is a new design and has not
-       been implemented or tested against a running JS8Call.  A value
-       for JS8-NDAS-MASK should be proposed to the JS8Call maintainers
-       once a J-NATIVE implementation exists, not before.
-
-   2.  Every throughput figure for J-API in Section 5.2.4 is still an
-       estimate derived from the published description of JS8's text
-       encoder, not a measurement.  The reference implementation
-       includes a simulated JS8Call that models slot timing, frame
-       counting and per-frame loss, and it charges a flat six bits per
-       text character because it does not have JS8's Huffman table.
-       That is enough to exercise the mapping end to end and not enough
-       to produce a throughput figure.  Measuring the real encoder -- by
-       submitting calibration strings to a running JS8Call and counting
-       the frames it produces, which is the procedure Section 5.2.3
-       already specifies for alphabet selection -- is the next thing
-       that should happen to this document.
-
-   3.  No mechanism exists for a station to yield its slots to a peer
-       with a backlog (Section 6).  The burst header has no spare bits,
-       but the three transmission-type bits of a J-NATIVE frame, which
-       this revision reserves, could carry such a signal without
-       changing it.
-
-
-
+   There are no open issues in this revision.
 
 
 
@@ -1233,25 +1233,6 @@ Pesce                     Expires 19 June 2027                 [Page 22]
 
 Internet-Draft                IPv4 over JS8                December 2026
 
-
-   4.  The interaction between the NDAS duty-cycle cap and JS8's
-       inherent 63 to 84 percent per-slot duty cycle is not fully
-       analyzed.  A station transmitting in every one of its allocated
-       slots under the even/odd allocation is at 42 percent of wall-
-       clock time at Slow and Normal, and less at the faster speeds,
-       under the NDAS default of 50 percent.  In a three-of-four-slot
-       asymmetric arrangement the busy station would be at 63 percent at
-       Slow and Normal and 59 percent at Fast, exceeding it, and at 49
-       and 47 percent at JS8 40 and JS8 60, just within it.  The cap
-       should probably be expressed in terms of slots rather than time.
-
-   5.  Whether a J-API implementation can reliably detect its own
-       transmissions completing, which the ARQ timers and the turn-
-       taking of Section 6 need, is unverified.  The JS8Call source
-       emits RIG.PTT and TX.FRAME events as it transmits, and
-       [JS8CALL-IMPROVED] adds a query for the depth of the transmit
-       queue, but their reliability for this purpose has not been
-       tested.
 
 Acknowledgements
 
@@ -1282,14 +1263,6 @@ Normative References
               Requirement Levels", BCP 14, RFC 2119, March 1997,
               <https://www.rfc-editor.org/info/rfc2119>.
 
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 23]
-
-Internet-Draft                IPv4 over JS8                December 2026
-
-
    [RFC8174]  Leiba, B., "Ambiguity of Uppercase vs Lowercase in RFC
               2119 Key Words", BCP 14, RFC 8174, May 2017,
               <https://www.rfc-editor.org/info/rfc8174>.
@@ -1304,6 +1277,18 @@ Informative References
    [FT4FT8]   Franke, S., Somerville, B., and J. Taylor, "The FT4 and
               FT8 Communication Protocols", QEX, July/August 2020, pp.
               7-17, 2020, <https://wsjt.sourceforge.io/FT4_FT8_QEX.pdf>.
+
+
+
+
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 23]
+
+Internet-Draft                IPv4 over JS8                December 2026
+
 
    [I-D.pesce-ndas-jtty]
               Pesce, L., "Transmission of IPv4 Datagrams over the JTTY
@@ -1335,9 +1320,24 @@ Appendix A.  Reference Implementation Notes
 
    *  a J-API client speaking the newline-delimited JSON interface over
       TCP, with reconnection, the one-message queue bound of
-      Section 5.2.2, and the base-32 codec of Section 5.2.1;
+      Section 5.2.2, the base-32 codec of Section 5.2.1, and the
+      completion fallback of Section 6;
 
    *  the alphabet calibration harness of Section 5.2.3;
+
+   *  a simulated JS8Call that speaks the same JSON interface and models
+      slot timing, frame counts and loss, so that the mapping can be
+      tested end to end without JS8Call, without a radio and without a
+      licence.  It does not embed JS8Call's text encoder: it charges one
+      directed frame and then a fixed number of characters per data
+      frame, conservative figures derived from the computation of
+      Section 5.2.4;
+
+   *  the burst segmentation layer of Section 4, including the final-
+      segment length in the transmission-type bits;
+
+
+
 
 
 
@@ -1346,22 +1346,27 @@ Pesce                     Expires 19 June 2027                 [Page 24]
 Internet-Draft                IPv4 over JS8                December 2026
 
 
-   *  a simulated JS8Call that speaks the same JSON interface and models
-      slot timing, frame counts and loss, so that the mapping can be
-      tested end to end without JS8Call, without a radio and without a
-      licence;
+   *  a partial J-NATIVE implementation: the burst layer, the frame
+      payload format and the check with JS8-NDAS-MASK set to 0x5A5 are
+      complete, and the LDPC(174,87) codec is not.  The parity table is
+      published in the source of [JS8CALL] (JS8.cpp), and the
+      implementation is intended to read it from a source tree at build
+      time rather than embed a copy.  Until that is wired up, J-NATIVE
+      can be exercised only against a simulated channel, which
+      implements the check constant of Section 3.3 and the slot
+      discipline of Section 6.  Over that channel, two NDAS engines
+      exchange compressed and fragmented datagrams, including ones whose
+      PDUs end in zero octets, with the NDAS frame check sequence
+      omitted.
 
-   *  the burst segmentation layer of Section 4, which is shared between
-      the two profiles;
-
-   *  a partial J-NATIVE implementation: the burst layer and the frame
-      payload format are complete, and the LDPC(174,87) codec is not.
-      The parity table is published in the source of [JS8CALL]
-      (JS8.cpp), and the implementation is intended to read it from a
-      source tree at build time rather than embed a copy.  Until that is
-      wired up, J-NATIVE can be exercised only against the loopback
-      harness, which does not yet implement the check constant of
-      Section 3.3.
+   Neither profile has been tested against a running JS8Call or on the
+   air.  In particular, J-NATIVE frames have not been checked against
+   JS8Call's own decoder; whether RIG.PTT and TX.FRAME events reliably
+   mark the completion of a J-API transmission, which Section 6 relies
+   on when they are present, is unverified; and the J-API frame counts
+   of Section 5.2.4 are computed from the JS8Call source, not counted
+   from a running JS8Call.  The JS8Call maintainers have not yet been
+   told of the value of JS8-NDAS-MASK, and will be as a courtesy.
 
    The implementation is not part of this specification and where they
    disagree, this document governs.
@@ -1371,11 +1376,6 @@ Author's Address
    Larry Pesce
    Independent
    Email: larry@secureideas.com
-
-
-
-
-
 
 
 

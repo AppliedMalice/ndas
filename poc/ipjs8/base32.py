@@ -1,12 +1,12 @@
 """The J-API base-32 codec.
 
-draft-pesce-ndas-js8-00 Section 5.2.1.
+draft-pesce-ndas-js8-00, "J-API" ("Encoding").
 
 Five bits per character over an alphabet of uppercase letters and digits with
 J, Q, X and Z removed: those four are the least frequent letters of English and
 JS8's text encoder is a frequency-weighted variable-length code, so they occupy
-the longest codes.  That is a heuristic, not a measurement, and Section 5.2.3
-specifies a calibration procedure to replace it.
+the longest codes.  That is a heuristic, not a measurement, and "Alphabet
+Calibration" specifies a procedure to replace it.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from ndas.bits import bits_to_octets_lossy, octets_to_bits, pad_to_multiple
 DEFAULT_ALPHABET = "ABCDEFGHIKLMNOPRSTUVWY0123456789"
 assert len(DEFAULT_ALPHABET) == 32 == len(set(DEFAULT_ALPHABET))
 
-#: Section 5.2.1: the prefix guarantees the text cannot be read as one of
+#: "Encoding": the prefix guarantees the text cannot be read as one of
 #: JS8Call's directed-message command tokens, and lets a receiver tell NDAS
 #: traffic from a human sending a message.
 PREFIX = "ND"

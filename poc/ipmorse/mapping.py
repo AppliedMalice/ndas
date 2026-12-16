@@ -1,6 +1,6 @@
 """The Morse Symbol Encoding (MSE).
 
-draft-pesce-ndas-morse-00 Section 6.
+draft-pesce-ndas-morse-00, "The Morse Mapping".
 
 A transmission is
 
@@ -32,7 +32,7 @@ ERROR = "<HH>"
 
 @dataclass(frozen=True)
 class Profile:
-    """One MSE profile.  Section 5.2, Table 9."""
+    """One MSE profile.  "Framing", Table 8 (MSE profiles)."""
     id: int
     alphabet: Alphabet
     fcs: FcsMode
@@ -45,14 +45,17 @@ class Profile:
         return "0123456789ABCDEF"[self.id]
 
 
+#: Profiles 0 to 2.  Values 3 to 15 are unassigned, and every MSE profile
+#: carries the NDAS FCS: Morse has no integrity check of its own.
 PROFILES = {
     0: Profile(0, M_HEX, FcsMode.REQUIRED, "mandatory baseline, human-copyable"),
     1: Profile(1, M_OPT16, FcsMode.REQUIRED, "default, RECOMMENDED"),
-    2: Profile(2, M_OPT32, FcsMode.REQUIRED, "5 bits/symbol; see Section 5.1.3"),
-    3: Profile(3, M_OPT16, FcsMode.OMITTED, "no FCS; NOT RECOMMENDED"),
+    2: Profile(2, M_OPT32, FcsMode.REQUIRED, "5 bits/symbol; see \"M-OPT32\""),
 }
 PROFILE_BY_CHAR = {p.char: p for p in PROFILES.values()}
 DEFAULT_PROFILE = 1
+#: "Station Identification": an ID PDU, if sent at all, MUST use M-HEX.
+ID_PROFILE = 0
 
 
 class MappingError(ValueError):
@@ -77,7 +80,8 @@ def encode(wire: bytes, profile_id: int = DEFAULT_PROFILE) -> str:
 def decode(text: str) -> Tuple[Profile, bytes]:
     """A received transmission string to (profile, wire octets).
 
-    Enforces the padding rule of Section 5.3: the PDU is the first
+    Enforces the padding rule of "Bit Packing, Length, and Padding": the PDU
+    is the first
     floor(n*b / 8) octets and every remaining bit MUST be zero.
     """
     s = text.strip()
@@ -101,7 +105,7 @@ def decode(text: str) -> Tuple[Profile, bytes]:
     bits = p.alphabet.decode_bits(payload)
     wire, padding = bits_to_octets_lossy(bits)
     if any(padding):
-        raise MappingError("padding bits must be zero (Section 5.3)")
+        raise MappingError("padding bits must be zero")
     if not wire:
         raise MappingError("fewer than eight payload bits")
     return p, wire
@@ -120,6 +124,13 @@ def framing_units(profile_id: int = DEFAULT_PROFILE) -> int:
     return (codec.char_units(codec.PROSIGNS["<CT>"]) + codec.CHAR_GAP
             + codec.COSTS[p.char]
             + codec.char_units(codec.PROSIGNS["<AR>"]) + codec.CHAR_GAP)
+
+
+def units(text: str) -> int:
+    """Dot units a transmission string occupies, counting the
+    inter-character gap after its last character as the specification's
+    cost model does: the sum of the costs of its characters."""
+    return codec.text_units(text) + codec.CHAR_GAP
 
 
 def airtime(wire_octets: int, wpm: float,

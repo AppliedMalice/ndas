@@ -8,10 +8,15 @@
 # /etc/ndas/jtty.conf holds the arguments, one per line or all on one:
 #
 #   NDAS_ARGS=--bearer jtty --call WB1FTL --peer W1AW --i-am-licensed
+#             --unattended
 #             --ptt serial --ptt-device /dev/ttyUSB0
 #             --audio-out default --audio-in default
-#             --tun ndas0 --local 44.0.0.1 --remote 44.0.0.2 --mtu 56
+#             --tun ndas0 --local 192.0.2.1 --remote 192.0.2.2 --mtu 128
 #             --allow udp:5000
+#
+# A service has no terminal, so it is automatic control: ndasd refuses to
+# transmit without --unattended.  Do NOT run the Morse bearer this way in the
+# United States; see docs/OPERATING.md, "Unattended operation".
 #
 # systemctl stop is the control operator's means of ceasing transmission,
 # which the drafts require for an automatically controlled station.  Over a

@@ -1,6 +1,7 @@
 """Narrowband Datagram Adaptation Sublayer (NDAS).
 
-Reference implementation of draft-pesce-ndas-morse-00 Section 5.
+Reference implementation of draft-pesce-ndas-morse-00, "The Narrowband
+Datagram Adaptation Sublayer".
 
 The modules in this package are bearer-independent and dependency-free
 (standard library only), so that the protocol can be exercised anywhere.

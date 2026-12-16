@@ -1,14 +1,14 @@
 """Linux TUN interface.
 
 Presents the NDAS link to the host as a point-to-point network interface.
-draft-pesce-ndas-morse-00 Section 4.1 and 5.10.
+draft-pesce-ndas-morse-00, "Model" and "IP Addressing and the MAP PDU".
 
-Section 4.8 forbids running ARP or IPv6 Neighbor Discovery over an NDAS
-link, so a TUN (layer 3) device is used rather than a TAP, and the peer's
-addresses are configured statically.  :meth:`Tun.configure` additionally
-disables the kernel's Neighbor Discovery behaviour on the interface, because
-Neighbor Unreachability Detection would otherwise tear down a working link
-during an ionospheric fade.
+ARP MUST NOT be run over an NDAS link, so a TUN (layer 3) device is used
+rather than a TAP, and the peer's address is configured statically.  The
+document set carries IPv4 only, so :meth:`Tun.configure` makes the interface
+IPv4-only: IPv6 is disabled on it before it is brought up, so that the
+kernel never sends router solicitations, duplicate address detection or
+multicast listener reports over the radio.
 """
 
 from __future__ import annotations
@@ -71,36 +71,31 @@ class Tun:
             raise TunError(f"{' '.join(cmd)}: {r.stderr.strip()}")
 
     def configure(self, local: Optional[str] = None, peer: Optional[str] = None,
-                  local6: Optional[str] = None, peer6: Optional[str] = None,
                   routes: Optional[List[str]] = None) -> None:
-        """Bring the interface up with static addressing.
+        """Bring the interface up with static IPv4 addressing.
 
-        *local* and *peer* are IPv4 addresses without a prefix length;
-        *local6* and *peer6* their IPv6 equivalents.  *routes* are extra
-        prefixes to point at the interface, which a gateway needs and a host
-        does not.
+        *local* and *peer* are IPv4 addresses without a prefix length; the
+        result is a host route to the peer only.  *routes* are extra prefixes
+        to point at the interface, which a gateway needs and a host does not.
         """
+        self.harden()                       # before "up": nothing IPv6 leaks
         self._ip("link", "set", "dev", self.name, "mtu", str(self.mtu))
         if local and peer:
             self._ip("addr", "add", f"{local}/32", "peer", f"{peer}/32",
                      "dev", self.name)
-        if local6 and peer6:
-            self._ip("-6", "addr", "add", f"{local6}/128", "dev", self.name)
         self._ip("link", "set", "dev", self.name, "up")
-        if local6 and peer6:
-            self._ip("-6", "route", "add", f"{peer6}/128", "dev", self.name)
         for r in routes or []:
             self._ip("route", "add", r, "dev", self.name)
-        self.harden()
 
     def harden(self) -> None:
         """Turn off the kernel behaviour that an NDAS link cannot tolerate.
 
-        Section 4.8 and 5.12: Neighbor Discovery must not run, and link state
-        must survive an outage of hours.  Forwarding is left off; Section 8.6
-        requires it to be enabled only deliberately.
+        The interface is made IPv4-only, ARP is suppressed, and forwarding is
+        left off: "Permitted Traffic and the Gateway Problem" requires it to
+        be enabled only deliberately.
         """
         settings = {
+            f"net.ipv6.conf.{self.name}.disable_ipv6": "1",
             f"net.ipv6.conf.{self.name}.accept_ra": "0",
             f"net.ipv6.conf.{self.name}.autoconf": "0",
             f"net.ipv6.conf.{self.name}.accept_dad": "0",

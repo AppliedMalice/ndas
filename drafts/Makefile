@@ -58,9 +58,7 @@ check: txt
 	[ $$fail -eq 0 ] || exit 1
 	@echo
 	@echo "A sanity check, not idnits.  Before submitting, run idnits and let"
-	@echo "the Datatracker submission tool check the XML.  Note that JS8-NDAS-MASK"
-	@echo "in the JS8 draft is a deliberate placeholder for a value the JS8Call"
-	@echo "project has yet to assign."
+	@echo "the Datatracker submission tool check the XML."
 
 clean:
 	rm -f $(DRAFTS:=.txt) $(DRAFTS:=.html)

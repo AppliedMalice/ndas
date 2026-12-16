@@ -7,7 +7,14 @@ comparable with JS8's -24 dB at Normal speed.
 
 This measures THIS implementation, not WSJT-X.  The reference decoder uses
 coherent block metrics, a list decoder and peak-up refinement that this one
-does not, and should do several dB better.
+does not; the WSJT-X 3.2.0-rc1 decoder, measured the same way, reaches 50
+percent at -15.9 dB (the draft's "Implementation Status").
+
+It also prints the rates draft-pesce-ndas-jtty-00 quotes ("Principle"): the
+rate of the bit string, which includes the NDAS header, the NDAS frame check
+sequence and padding (15.89 bit/s at 31.25 baud), and the datagram-level rate
+of a full sixteen-frame transmission, 56 octets of datagram in a 59-octet PDU
+(14.83 bit/s).
 """
 import os
 import sys
@@ -16,7 +23,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import numpy as np
 
-from ipjtty import modem
+from ipjtty.bearer import JttyBearer
 from ipjtty.modem import Detection, Params, awgn, demodulate, modulate_payload
 from ipjtty.source import build_payload
 
@@ -50,6 +57,10 @@ def main() -> None:
     trials = int(os.environ.get("TRIALS", "40"))
 
     print(f"JTTY reference demodulator, {p.describe()}")
+    b = JttyBearer(nsps=p.nsps)
+    print(f"rates: {b.rate_bps:.2f} bit/s bit string (header, FCS, padding "
+          f"included); {b.datagram_rate_bps:.2f} bit/s of datagram in a "
+          f"{b.max_pdu}-octet PDU, {b.airtime(b.max_pdu):.1f} s")
     print(f"{trials} trials per point, SNR in 2500 Hz reference bandwidth\n")
     print("  SNR dB   aligned   searched")
     print("  ------   -------   --------")

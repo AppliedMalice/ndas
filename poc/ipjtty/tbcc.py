@@ -1,7 +1,8 @@
 """JTTY channel coding: CRC-12, the tail-biting convolutional code, and the
 Gray symbol map.
 
-draft-pesce-ndas-jtty-00 Section 3.1.
+draft-pesce-ndas-jtty-00, "Waveform and Frame" (Table 1 and the encoder
+register convention that follows it).
 
     34 payload bits
       -> + CRC-12 (generator 0x80F)            = 46 bits
@@ -9,14 +10,30 @@ draft-pesce-ndas-jtty-00 Section 3.1.
       -> Gray map, 2 bits per tone             = 46 tones
       -> prepend the 13-symbol sync vector     = 59 symbols
 
+The bit conventions are those the draft states in full, and are WSJT-X's
+(lib/jtty/tbcc.f90 at the tag the draft cites): the CRC-12 has initial value
+0, no final XOR and no reflection, is computed most significant bit first over
+payload bits 1 to 34 and is appended after them most significant bit first;
+the encoder register holds the nine previous information bits with the most
+recent in register bit 0, the current input forms the least significant bit
+of the ten-bit word (register shifted left by one) that is ANDed with each
+generator, so the generators' least significant bit taps the current input
+and their most significant bit the oldest; generator 1167 produces the first
+coded bit of each pair; and coded bits 2i-1 and 2i are b0 and b1 of data
+symbol i.  These were confirmed by comparing the tones of 2,000 payloads with
+those WSJT-X's own tbcc_encode produces (tests/tests_jtty.py carries vectors).
+
 "Tail-biting" means the encoder's initial state is the message's own last nine
 bits, so there is no terminating tail to transmit and no rate loss.  The
-decoder must find a path that starts and ends in the same state; this
-implementation does that the straightforward way, by running a Viterbi pass
-for each of the 512 candidate start states and keeping the best closed path.
-That is 512 times the work of a single pass, which is fine for a bearer
-delivering sixteen bits per second, and it is optimal where the list decoder
-WSJT-X uses is a performance optimization over the same idea.
+decoder must find a path that starts and ends in the same state.  This
+implementation runs one unconstrained Viterbi pass to rank the 512 candidate
+start states, then a constrained pass for each of the best MAX_STARTS (32) in
+turn, keeping the first closed path whose CRC verifies.  It is therefore NOT a
+full tail-biting maximum-likelihood search over all 512 start states; the
+bound keeps the work on noise-only input tolerable, and the draft's appendix
+"Reference Implementation Notes" describes it, and states that its measured
+threshold was obtained with this bounded decoder.  WSJT-X bounds the same work
+differently, with a list decoder.
 """
 
 from __future__ import annotations
@@ -62,12 +79,16 @@ TONE_BITS = {gray_tone(b0, b1): (b0, b1)
              for b0 in (0, 1) for b1 in (0, 1)}
 
 
+STATE_MASK = NSTATES - 1                 # 0x1FF
+WORD_MASK = (1 << K) - 1                 # 0x3FF
+
+
 def init_state(info: Sequence[int]) -> int:
     """The tail-biting initial state: the message's last K-1 bits, arranged as
     the shift register would hold them, so that the encoder closes.
 
-    In this register convention the most recent input is bit K-2, so the state
-    is info[-1] at bit 8 down to info[-9] at bit 0.  Because the register
+    In this register convention the most recent input is bit 0, so the state
+    is info[-9] at bit 8 down to info[-1] at bit 0.  Because the register
     flushes completely after K-1 steps, that is identical to the state the
     encoder reaches after running the whole message from any start state --
     which is both the cheapest way to compute it and a proof that it closes.
@@ -75,8 +96,8 @@ def init_state(info: Sequence[int]) -> int:
     if len(info) < K - 1:
         raise ValueError("message shorter than the constraint length")
     st = 0
-    for k in range(K - 1):
-        st |= (info[len(info) - 1 - k] & 1) << (K - 2 - k)
+    for b in info[len(info) - (K - 1):]:
+        st = ((st << 1) | (b & 1)) & STATE_MASK
     return st
 
 
@@ -86,16 +107,16 @@ def encode_bits(info: Sequence[int], state: Optional[int] = None) -> List[int]:
         state = init_state(info)
     out: List[int] = []
     for b in info:
-        reg = ((b & 1) << (K - 1)) | state
+        reg = ((state << 1) | (b & 1)) & WORD_MASK
         out.append(_parity(reg & G0))
         out.append(_parity(reg & G1))
-        state = reg >> 1
+        state = reg & STATE_MASK
     return out
 
 
 def final_state(info: Sequence[int], state: int) -> int:
     for b in info:
-        state = (((b & 1) << (K - 1)) | state) >> 1
+        state = ((state << 1) | (b & 1)) & STATE_MASK
     return state
 
 
@@ -137,11 +158,12 @@ def decode_frame_hard(tones: Sequence[int]) -> Optional[List[int]]:
 
 # ---------------------------------------------------------------- decoder
 #
-# Trellis structure.  With reg = (b << K-1) | prev and next = reg >> 1, a
+# Trellis structure.  With reg = (prev << 1) | b and next = reg & 0x1FF, a
 # destination state determines its input bit and both predecessors directly:
 #
-#     b    = next >> (K-2)
-#     prev in { 2*(next & (2^(K-2) - 1)),  that + 1 }
+#     b    = next & 1
+#     prev in { next >> 1,  (next >> 1) | 2^(K-2) }
+#     reg  = (w << K-1) | next, w being the bit that left the register
 #
 # so no search is needed to enumerate predecessors, and the whole step
 # vectorizes into two gathers and a maximum.
@@ -164,14 +186,14 @@ def _build_trellis():
     import numpy as _np
     half = 1 << (K - 2)
     nxt = _np.arange(NSTATES)
-    bit = (nxt >> (K - 2)) & 1
-    base = (nxt & (half - 1)) * 2
-    prev = _np.stack([base, base + 1])
+    bit = nxt & 1
+    base = nxt >> 1
+    prev = _np.stack([base, base | half])
     g0 = _np.empty((2, NSTATES), dtype=_np.int8)
     g1 = _np.empty((2, NSTATES), dtype=_np.int8)
     for w in (0, 1):
         for st in range(NSTATES):
-            reg = (int(bit[st]) << (K - 1)) | int(prev[w, st])
+            reg = ((int(prev[w, st]) << 1) | int(bit[st])) & WORD_MASK
             g0[w, st] = _parity(reg & G0)
             g1[w, st] = _parity(reg & G1)
     _TRELLIS = (prev, bit, g0, g1)

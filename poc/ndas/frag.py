@@ -1,4 +1,6 @@
-"""Fragmentation and reassembly.  draft-pesce-ndas-morse-00 Section 5.6.
+"""Fragmentation and reassembly.
+
+draft-pesce-ndas-morse-00, "Fragmentation and Reassembly" and "Timers".
 
 At most eight fragments per datagram, so SEQ is the absolute fragment index
 rather than a wrapping counter.  At most one datagram in flight per link per
@@ -15,6 +17,17 @@ from typing import Dict, List, Optional
 from .pdu import COMPRESSED_FOR_CONT, Cont, Pdu, PduError, Type
 
 MAX_FRAGMENTS = 8
+
+#: "Timers": the floor of T_reasm, and the multiple of T_pdu above it.
+T_REASM_FLOOR = 900.0
+T_REASM_PDUS = 24
+
+
+def t_reasm_for(t_pdu: float) -> float:
+    """Default T_reasm = max(900 s, 24 * T_pdu), T_pdu being the airtime of
+    the largest fragment.  Eight fragments at the default 50 percent duty
+    cycle occupy at least 16 * T_pdu; 24 leaves half as much again."""
+    return max(T_REASM_FLOOR, T_REASM_PDUS * t_pdu)
 
 
 def fragment(data: bytes, max_payload: int, lid: int,
@@ -36,7 +49,7 @@ def fragment(data: bytes, max_payload: int, lid: int,
     if len(pieces) > MAX_FRAGMENTS:
         raise PduError(
             f"{len(data)} octets needs {len(pieces)} fragments, "
-            f"the limit is {MAX_FRAGMENTS} (Section 4.4)")
+            f"the limit is {MAX_FRAGMENTS}")
 
     def make(cont: Cont, seq: int, chunk: bytes) -> Pdu:
         if rule_id is None:
@@ -63,6 +76,8 @@ class Reassembly:
     last_index: Optional[int] = None
     started: float = field(default_factory=time.monotonic)
     touched: float = field(default_factory=time.monotonic)
+    #: ARQ: whether the current gap (T_frag) has already been reported.
+    gap_reported: bool = False
 
     def bitmap(self) -> int:
         """Selective-acknowledgement bitmap, bit 0 (0x80) = fragment 0."""
@@ -84,18 +99,22 @@ class Reassembly:
 
 
 class Reassembler:
-    """Per-link reassembly, with the timer of Section 5.12.
+    """Per-link reassembly, with the T_reasm timer of "Timers".
 
-    *t_reasm* is the lifetime of a partial reassembly in seconds; the
-    specification's default is max(900, 12 * T_pdu).
+    *t_reasm* is the lifetime of a partial reassembly in seconds.  The
+    specification's default is :func:`t_reasm_for` of the largest fragment's
+    airtime, which only the bearer knows; the engine computes it.  900 s, the
+    floor, is used when nothing better is known.
     """
 
-    def __init__(self, t_reasm: float = 900.0, mtu: int = 128,
+    def __init__(self, t_reasm: float = T_REASM_FLOOR, mtu: int = 128,
                  clock=time.monotonic) -> None:
         self.t_reasm = t_reasm
         self.mtu = mtu
         self._clock = clock
         self._state: Dict[int, Reassembly] = {}
+        #: Per link, the ACK bitmap of the datagram most recently completed.
+        self._completed: Dict[int, int] = {}
         self.stats = {"delivered": 0, "timed_out": 0, "orphans": 0,
                       "restarted": 0, "oversize": 0, "mismatched": 0}
 
@@ -114,24 +133,28 @@ class Reassembler:
         lid = p.lid
 
         if cont is Cont.SOLE:
-            # Section 4.4: a SOLE datagram also terminates any reassembly.
+            # A SOLE datagram also terminates any reassembly in progress.
             if self._state.pop(lid, None) is not None:
                 self.stats["restarted"] += 1
             self.stats["delivered"] += 1
+            self._completed[lid] = 0x80
             return p.payload
 
         if cont is Cont.FIRST:
             if self._state.pop(lid, None) is not None:
                 self.stats["restarted"] += 1
-            st = Reassembly(rule_id=p.rule_id, is_short=p.is_short)
+            now = self._clock()
+            st = Reassembly(rule_id=p.rule_id, is_short=p.is_short,
+                            started=now, touched=now)
             self._state[lid] = st
         else:
             st = self._state.get(lid)
             if st is None:
-                # Section 9.5: never allocate on a MORE or LAST with no FIRST.
+                # "Resource Exhaustion": never allocate on a MORE or LAST
+                # with no FIRST.
                 self.stats["orphans"] += 1
                 return None
-            # Section 4.4: every fragment must agree on header form and rule.
+            # Every fragment must agree on header form and rule.
             if st.is_short != p.is_short or st.rule_id != p.rule_id:
                 self.stats["mismatched"] += 1
                 del self._state[lid]
@@ -143,10 +166,11 @@ class Reassembler:
 
         st.pieces[p.seq] = p.payload
         st.touched = self._clock()
+        st.gap_reported = False
         if cont is Cont.LAST:
             st.last_index = p.seq
 
-        # Section 9.5: enforce the negotiated MTU rather than trusting
+        # "Resource Exhaustion": enforce the advertised MTU rather than trusting
         # the sender's fragment indices.
         if sum(len(v) for v in st.pieces.values()) > self.mtu:
             self.stats["oversize"] += 1
@@ -157,6 +181,7 @@ class Reassembler:
             data = st.assemble()
             del self._state[lid]
             self.stats["delivered"] += 1
+            self._completed[lid] = st.bitmap()
             return data
         return None
 
@@ -175,6 +200,15 @@ class Reassembler:
     def bitmap(self, lid: int) -> int:
         st = self._state.get(lid)
         return st.bitmap() if st else 0
+
+    def completed_bitmap(self, lid: int) -> int:
+        """The ACK bitmap of the datagram most recently completed on *lid*:
+        bits 0 to n set for a datagram of n + 1 fragments, 0x80 for a SOLE."""
+        return self._completed.get(lid, 0)
+
+    def in_progress(self) -> List[tuple]:
+        """(LID, reassembly) for every reassembly in progress."""
+        return list(self._state.items())
 
     def pending(self, lid: int) -> Optional[Reassembly]:
         return self._state.get(lid)

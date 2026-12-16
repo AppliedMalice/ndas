@@ -6,6 +6,10 @@ A practical answer to the question RFC 1149 asked as a joke: what would it
 actually take to run IP over a bearer delivering a few bits per second, over
 intercontinental distances, with no infrastructure of any kind?
 
+The drafts cover IPv4 only. IPv6 requires every link to carry 1280-octet
+packets, which is about 24 minutes of Morse per datagram; the Morse draft's
+"Scope and Non-Goals" section explains why IPv6 is left to future work.
+
 **Picking this up cold?** Read [`HANDOFF.md`](HANDOFF.md) first — it is the
 session record: every decision and why, what was measured, what is still open,
 and how to rebuild the environment on a new machine.
@@ -35,7 +39,7 @@ numpy, and only for the modems.
 ```sh
 python3 -m venv .venv && .venv/bin/pip install numpy
 cd poc
-../.venv/bin/python tests/run_tests.py     # 23 tests
+../.venv/bin/python tests/run_tests.py     # 105 tests
 ../.venv/bin/python tools/loopback.py      # two stations, real DSP, end to end
 ```
 
@@ -61,11 +65,11 @@ Sensitivity is in a 2500 Hz reference bandwidth.
 | Morse, hexadecimal, 20 WPM | 4.64 bit/s | no | — |
 | JS8 Normal | 4.27 bit/s | **yes, to ~1 s** | −24 dB published |
 | JS8 40 | 10.67 bit/s | yes | −18 dB published |
-| JTTY, 31.25 baud | 15.89 bit/s | no | −11.9 dB measured |
+| JTTY, 31.25 baud | 15.89 bit/s | no | −15.9 dB measured (WSJT-X decoder) |
 | JTTY, 50 baud (latent) | 25.42 bit/s | no | not measured |
 
 A 43-octet UDP datagram, compressed by rule 1 and sent over Morse at 20 WPM,
-takes **20.8 seconds**. Uncompressed it takes 40.3.
+takes **21.0 seconds**. Uncompressed it takes 41.8.
 
 ## Four results worth the reading time
 
@@ -86,7 +90,8 @@ complexity.
 **Morse's lack of forward error correction sets the MTU.** A PDU succeeds only
 if every symbol does, so the success rate falls off exponentially with length:
 at 0 dB a 2-octet PDU gets through 90% of the time and a 32-octet PDU 30%.
-Halving the MTU roughly squares the success rate. This is measured, not
+Halving the PDU size raises the success rate to roughly its square root
+(30% becomes about 55%). This is measured, not
 assumed.
 
 **TCP will not work, and that is structural.** The round-trip time is 60–120
@@ -127,12 +132,13 @@ never be keyed directly from a Raspberry Pi GPIO pin.
 ## Status and what is next
 
 The drafts are individual submissions, not adopted by any IETF working group.
-Each carries an Open Issues section listing what is unresolved; the four
-largest are: the author's call sign is not yet in the documents; a JS8 frame
-type must be requested from the JS8Call maintainers for the J-NATIVE profile;
-the J-API throughput figures are estimates that need measuring against a real
-JS8Call; and none of the three mappings has been tested between independent
-implementations or over the air.
+As of 2026-12-16 all three Open Issues sections are empty. What remains is
+testing, recorded in each draft's Implementation Status section: only one
+implementation exists, nothing has been on the air, J-NATIVE has not met a
+real JS8Call (its LDPC modem is not implemented), J-API throughput is computed
+from JS8Call's encoder rather than measured, and the JTTY parameters are
+verified against the WSJT-X 3.2.0-rc1 release candidate, there being no
+general release with JTTY yet.
 
 `notes/ietf-process-and-format.md` records how IETF submission works and
 `notes/radio-modes-research.md` has every mode parameter with its source.

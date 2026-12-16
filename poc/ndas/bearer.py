@@ -1,6 +1,6 @@
 """The bearer interface.
 
-draft-pesce-ndas-morse-00 Section 4.1: the service NDAS requires downward is
+draft-pesce-ndas-morse-00, "Model": the service NDAS requires downward is
 the ability to transmit an octet string of a mapping-determined maximum
 length, to be told when transmission completed, and to be delivered received
 octet strings with an indication of whether the bearer's own integrity check
@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import abc
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import FrozenSet, List, Optional
 
 from .pdu import FcsMode
 
@@ -36,37 +36,55 @@ class Bearer(abc.ABC):
     #: Whether this mapping carries the NDAS frame check sequence.
     fcs = FcsMode.REQUIRED
     #: Nominal payload bit/s while transmitting, for the timer scaling of
-    #: Section 5.12.
+    #: "Timers".
     rate_bps = 7.11
+    #: The profile this station transmits in, carried in PARAM of HELLO and
+    #: HELLO-ACK, or None if the mapping has no profile identifiers to
+    #: negotiate.
+    profile: Optional[int] = None
+    #: Profiles this bearer can receive.  A HELLO proposing any other is
+    #: answered with ABORT, reason 2.  None means "do not check".
+    supported_profiles: Optional[FrozenSet[int]] = None
 
     @abc.abstractmethod
     def send(self, wire: bytes) -> float:
-        """Transmit one serialized PDU.  Returns the airtime in seconds."""
+        """Transmit (or queue) one serialized PDU.  Returns its airtime: the
+        seconds the transmitter is keyed, which is what the duty cycle is
+        charged.  A bearer that will not transmit now raises RuntimeError
+        (or a subclass) saying why; the engine logs it and drops the PDU."""
 
     @abc.abstractmethod
     def recv(self, timeout: float = 0.0) -> Optional[Received]:
         """Return one received PDU, or None."""
 
     def is_busy(self) -> bool:
-        """Is the channel occupied?  Section 4.11 requires this to be real;
+        """Is the channel occupied?  "Channel Access" requires this to be real;
         a bearer that cannot measure it MUST say so rather than return
         False."""
         return False
 
     def airtime(self, wire_octets: int) -> float:
-        """Predicted airtime, used to scale the timers before transmitting."""
+        """Predicted transmitting time, in seconds: what the duty cycle of
+        "Channel Access" is charged."""
         return wire_octets * 8 / self.rate_bps
+
+    def wallclock(self, wire_octets: int) -> float:
+        """Predicted elapsed time to deliver a PDU, in seconds, which is what
+        the timers of "Timers" scale with.  The same as :meth:`airtime` for a
+        bearer that transmits continuously; longer for a slotted one."""
+        return self.airtime(wire_octets)
 
     def identify(self, callsign: str) -> float:
         """Send station identification in the bearer's own native form.
 
-        Section 8.2 requires this to be decodable by any listener, which means
-        plain-language Morse, an ordinary JS8 heartbeat, or a JTTY call28 atom
-        rather than an NDAS-framed ID PDU.  Returns the airtime.
+        "Station Identification" requires identification a listener can read:
+        on Morse, the call sign keyed as plain-language Morse outside the NDAS
+        framing; on JS8 and JTTY, identification in the bearer's own mode.
+        Returns the airtime.  A bearer that does not override this falls back
+        to an NDAS ID PDU in the engine.
         """
         raise NotImplementedError(
-            f"{self.name} does not implement native identification; "
-            f"Section 8.2 requires it before the station may transmit")
+            f"{self.name} does not implement native identification")
 
     def close(self) -> None:
         pass

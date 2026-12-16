@@ -1,6 +1,6 @@
 """JTTY source encoding: the 34-bit frame payload.
 
-draft-pesce-ndas-jtty-00 Section 4.1 and 5.1.
+draft-pesce-ndas-jtty-00, sections "Principle" and "T-NATIVE".
 
 Layout, with bits numbered 1 to 34 most significant bit first:
 
@@ -32,7 +32,7 @@ from ndas.bits import bits_to_int, bits_to_octets_lossy, int_to_bits, octets_to_
 
 #: JTTY's TEXT5 alphabet.  Exactly 64 entries, so every 6-bit value is legal
 #: and 30 bits per frame are carried with no escaping -- the property that
-#: makes this mapping efficient (draft-pesce-ndas-jtty-00 Section 5.1).
+#: makes this mapping efficient (draft-pesce-ndas-jtty-00, "T-NATIVE").
 TEXT5_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ +-./?!\"#$%,&*()_'=[]{}<>|:;"
 assert len(TEXT5_ALPHABET) == 64 == len(set(TEXT5_ALPHABET))
 
@@ -47,7 +47,8 @@ NATIVE_BITS_PER_FRAME = 30
 MAX_FRAMES = 16
 #: Width of the pad count that prefixes the PDU in the first frame.
 PADOCT_BITS = 2
-#: Therefore the largest NDAS PDU one transmission can carry.
+#: Therefore the largest NDAS PDU one transmission can carry, NDAS header and
+#: frame check sequence included ("Principle").
 MAX_PDU_OCTETS = (NATIVE_BITS_PER_FRAME * MAX_FRAMES - PADOCT_BITS) // 8  # 59
 
 
@@ -76,7 +77,8 @@ def parse_payload(payload: Sequence[int]) -> Tuple[int, List[int], bool]:
     """-> (i2, 30-bit character field, EOM).
 
     Applies the parts of JTTY's validity check that this mapping depends on
-    (draft-pesce-ndas-jtty-00 Section 5.2): the reserved bit must be zero and
+    (draft-pesce-ndas-jtty-00, "Interaction with JTTY's Validity Check"): the
+    reserved bit must be zero and
     the payload must not be all zero.  Raises SourceError otherwise, which the
     caller treats as a frame to discard.
     """
@@ -88,6 +90,21 @@ def parse_payload(payload: Sequence[int]) -> Tuple[int, List[int], bool]:
         raise SourceError("all-zero payload is the decoder's list sentinel")
     i2 = bits_to_int(payload[30:32])
     return i2, list(payload[:30]), bool(payload[33])
+
+
+def check_native(payload: Sequence[int]) -> Tuple[List[int], bool]:
+    """-> (30-bit character field, EOM) of a T-NATIVE frame.
+
+    The receiver checks of draft-pesce-ndas-jtty-00, "T-NATIVE": i2 must be 3,
+    the reserved bit zero, and the atom must pass JTTY's validity check.
+    Raises SourceError otherwise; "Frame Contiguity" makes a frame that fails
+    these checks end the transmission it would have continued.
+    """
+    i2, field, eom = parse_payload(payload)
+    if i2 != I2_TEXT5:
+        raise SourceError(f"atom type {i2}, not TEXT5; this is ordinary "
+                          f"JTTY traffic")
+    return field, eom
 
 
 # ------------------------------------------------------------------ TEXT5
@@ -136,7 +153,7 @@ def frames_for_octets(n: int) -> int:
 def pdu_to_frames(pdu: bytes) -> List[List[int]]:
     """Split an NDAS PDU into 34-bit frame payloads (T-NATIVE).
 
-    draft-pesce-ndas-jtty-00 Section 4.1.  The bit string sent is a two-bit
+    draft-pesce-ndas-jtty-00, "Principle".  The bit string sent is a two-bit
     pad count followed by the PDU, zero-padded on the right to a whole number
     of 30-bit frames, with end-of-message set on the last frame only.
 
@@ -177,10 +194,10 @@ def frames_to_pdu(payloads: Sequence[Sequence[int]]) -> bytes:
         raise SourceError(f"{len(payloads)} frames exceeds the limit of {MAX_FRAMES}")
     bits: List[int] = []
     for i, p in enumerate(payloads):
-        i2, field, eom = parse_payload(p)
-        if i2 != I2_TEXT5:
-            raise SourceError(f"frame {i} is atom type {i2}, not TEXT5; "
-                              f"this is ordinary JTTY traffic")
+        try:
+            field, eom = check_native(p)
+        except SourceError as exc:
+            raise SourceError(f"frame {i}: {exc}") from None
         last = (i == len(payloads) - 1)
         if eom != last:
             raise SourceError(
@@ -194,7 +211,7 @@ def frames_to_pdu(payloads: Sequence[Sequence[int]]) -> bytes:
         raise SourceError(f"pad count {padoct} leaves no PDU")
     body = bits[PADOCT_BITS:]
     if any(body[length * 8:]):
-        raise SourceError("padding bits must be zero (Section 4.1)")
+        raise SourceError("padding bits must be zero (\"Principle\")")
     return bits_to_octets_lossy(body[:length * 8])[0]
 
 
@@ -225,7 +242,7 @@ def self_test() -> None:
     assert i2 == I2_CALL_ACTION and eom is True, (i2, eom)
 
     # Round trip every PDU length, including the all-zero PDU that a naive
-    # mapping could not send (Section 5.2).
+    # mapping could not send ("Interaction with JTTY's Validity Check").
     for n in range(1, MAX_PDU_OCTETS + 1):
         for pdu in (bytes(n), bytes(range(n)), b"\xff" * n):
             frames = pdu_to_frames(pdu)

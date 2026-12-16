@@ -77,10 +77,10 @@ Copyright Notice
 Table of Contents
 
    1.  Introduction  . . . . . . . . . . . . . . . . . . . . . . . .   4
-     1.1.  Relationship to Prior Work on Unconventional Bearers  . .   4
+     1.1.  Relationship to Prior Work on Unconventional Bearers  . .   5
      1.2.  The Document Set  . . . . . . . . . . . . . . . . . . . .   5
-     1.3.  Scope and Non-Goals . . . . . . . . . . . . . . . . . . .   5
-   2.  Conventions and Terminology . . . . . . . . . . . . . . . . .   6
+     1.3.  Scope and Non-Goals . . . . . . . . . . . . . . . . . . .   6
+   2.  Conventions and Terminology . . . . . . . . . . . . . . . . .   7
    3.  The Morse Channel . . . . . . . . . . . . . . . . . . . . . .   8
      3.1.  Code  . . . . . . . . . . . . . . . . . . . . . . . . . .   8
      3.2.  Timing  . . . . . . . . . . . . . . . . . . . . . . . . .   8
@@ -89,23 +89,23 @@ Table of Contents
      3.5.  Error Characteristics . . . . . . . . . . . . . . . . . .  11
    4.  The Narrowband Datagram Adaptation Sublayer . . . . . . . . .  12
      4.1.  Model . . . . . . . . . . . . . . . . . . . . . . . . . .  12
-     4.2.  PDU Format  . . . . . . . . . . . . . . . . . . . . . . .  12
-       4.2.1.  Short Header  . . . . . . . . . . . . . . . . . . . .  12
-       4.2.2.  Long Header . . . . . . . . . . . . . . . . . . . . .  13
-       4.2.3.  PDU Types . . . . . . . . . . . . . . . . . . . . . .  14
-       4.2.4.  The ESCAPE Type . . . . . . . . . . . . . . . . . . .  15
-     4.3.  Integrity . . . . . . . . . . . . . . . . . . . . . . . .  15
-     4.4.  Fragmentation and Reassembly  . . . . . . . . . . . . . .  16
-     4.5.  Static Context Header Compression . . . . . . . . . . . .  17
-     4.6.  Link Establishment and Link Identifiers . . . . . . . . .  19
-     4.7.  BEACON  . . . . . . . . . . . . . . . . . . . . . . . . .  21
-     4.8.  IP Addressing and the MAP PDU . . . . . . . . . . . . . .  21
-     4.9.  MTU . . . . . . . . . . . . . . . . . . . . . . . . . . .  22
-     4.10. Timers  . . . . . . . . . . . . . . . . . . . . . . . . .  23
-     4.11. Channel Access  . . . . . . . . . . . . . . . . . . . . .  25
-     4.12. Optional ARQ Profile  . . . . . . . . . . . . . . . . . .  26
-     4.13. ECHO and ECHO-REPLY . . . . . . . . . . . . . . . . . . .  26
-     4.14. ABORT . . . . . . . . . . . . . . . . . . . . . . . . . .  27
+     4.2.  PDU Format  . . . . . . . . . . . . . . . . . . . . . . .  13
+       4.2.1.  Short Header  . . . . . . . . . . . . . . . . . . . .  13
+       4.2.2.  Long Header . . . . . . . . . . . . . . . . . . . . .  14
+       4.2.3.  PDU Types . . . . . . . . . . . . . . . . . . . . . .  15
+       4.2.4.  The ESCAPE Type . . . . . . . . . . . . . . . . . . .  16
+     4.3.  Integrity . . . . . . . . . . . . . . . . . . . . . . . .  16
+     4.4.  Authentication  . . . . . . . . . . . . . . . . . . . . .  17
+     4.5.  Fragmentation and Reassembly  . . . . . . . . . . . . . .  18
+     4.6.  Static Context Header Compression . . . . . . . . . . . .  19
+     4.7.  Link Establishment and Link Identifiers . . . . . . . . .  21
+     4.8.  BEACON  . . . . . . . . . . . . . . . . . . . . . . . . .  23
+     4.9.  IP Addressing and the MAP PDU . . . . . . . . . . . . . .  24
+     4.10. MTU . . . . . . . . . . . . . . . . . . . . . . . . . . .  24
+     4.11. Timers  . . . . . . . . . . . . . . . . . . . . . . . . .  25
+     4.12. Channel Access  . . . . . . . . . . . . . . . . . . . . .  27
+     4.13. Optional ARQ Profile  . . . . . . . . . . . . . . . . . .  28
+     4.14. ECHO and ECHO-REPLY . . . . . . . . . . . . . . . . . . .  29
 
 
 
@@ -114,54 +114,54 @@ Pesce                     Expires 19 June 2027                  [Page 2]
 Internet-Draft            IPv4 over Morse Code             December 2026
 
 
-   5.  The Morse Mapping . . . . . . . . . . . . . . . . . . . . . .  27
-     5.1.  Data Alphabets  . . . . . . . . . . . . . . . . . . . . .  27
-       5.1.1.  M-HEX . . . . . . . . . . . . . . . . . . . . . . . .  27
-       5.1.2.  M-OPT16 . . . . . . . . . . . . . . . . . . . . . . .  27
-       5.1.3.  M-OPT32 . . . . . . . . . . . . . . . . . . . . . . .  28
-     5.2.  Framing . . . . . . . . . . . . . . . . . . . . . . . . .  28
-     5.3.  Bit Packing, Length, and Padding  . . . . . . . . . . . .  30
-     5.4.  Keying  . . . . . . . . . . . . . . . . . . . . . . . . .  30
-     5.5.  Receiver Requirements . . . . . . . . . . . . . . . . . .  31
-   6.  Expected Performance  . . . . . . . . . . . . . . . . . . . .  32
-     6.1.  Measured Error Performance  . . . . . . . . . . . . . . .  33
-   7.  Transport and Application Guidance  . . . . . . . . . . . . .  35
-     7.1.  TCP . . . . . . . . . . . . . . . . . . . . . . . . . . .  35
-     7.2.  Delay- and Disruption-Tolerant Networking . . . . . . . .  36
-     7.3.  Application Design  . . . . . . . . . . . . . . . . . . .  36
-   8.  Regulatory Considerations . . . . . . . . . . . . . . . . . .  37
-     8.1.  Authorization . . . . . . . . . . . . . . . . . . . . . .  37
-     8.2.  Station Identification  . . . . . . . . . . . . . . . . .  38
-     8.3.  Automatic Control . . . . . . . . . . . . . . . . . . . .  39
-     8.4.  Specified Digital Codes . . . . . . . . . . . . . . . . .  40
-     8.5.  Encryption  . . . . . . . . . . . . . . . . . . . . . . .  40
-     8.6.  Permitted Traffic and the Gateway Problem . . . . . . . .  41
-     8.7.  Bandwidth and Symbol Rate . . . . . . . . . . . . . . . .  42
-   9.  Security Considerations . . . . . . . . . . . . . . . . . . .  42
-     9.1.  Threat Model  . . . . . . . . . . . . . . . . . . . . . .  42
-     9.2.  No Confidentiality  . . . . . . . . . . . . . . . . . . .  43
-     9.3.  Authentication and Integrity  . . . . . . . . . . . . . .  44
-     9.4.  The Gateway Is the Attack Surface . . . . . . . . . . . .  45
-     9.5.  Resource Exhaustion . . . . . . . . . . . . . . . . . . .  46
-     9.6.  Privacy . . . . . . . . . . . . . . . . . . . . . . . . .  46
-     9.7.  Operator Control and Safety . . . . . . . . . . . . . . .  47
-   10. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  47
-     10.1.  NDAS PDU Types . . . . . . . . . . . . . . . . . . . . .  48
-     10.2.  NDAS Compression Rule Identifiers  . . . . . . . . . . .  48
-     10.3.  NDAS Bearer Mappings . . . . . . . . . . . . . . . . . .  48
-     10.4.  NDAS MSE Profiles  . . . . . . . . . . . . . . . . . . .  49
-     10.5.  Note on the Independent Submission Stream  . . . . . . .  49
-   11. Implementation Status . . . . . . . . . . . . . . . . . . . .  49
-   12. Open Issues . . . . . . . . . . . . . . . . . . . . . . . . .  50
-   Acknowledgements  . . . . . . . . . . . . . . . . . . . . . . . .  51
-   References  . . . . . . . . . . . . . . . . . . . . . . . . . . .  51
-     Normative References  . . . . . . . . . . . . . . . . . . . . .  51
-     Informative References  . . . . . . . . . . . . . . . . . . . .  52
-   Appendix A.  Morse Symbol Costs . . . . . . . . . . . . . . . . .  55
-   Appendix B.  Capacity Derivation and the Varn Code Extension  . .  56
-     B.1.  Capacity  . . . . . . . . . . . . . . . . . . . . . . . .  56
-     B.2.  The Varn Code Extension . . . . . . . . . . . . . . . . .  57
-   Appendix C.  Mandatory Compression Rules  . . . . . . . . . . . .  58
+     4.15. ABORT . . . . . . . . . . . . . . . . . . . . . . . . . .  29
+   5.  The Morse Mapping . . . . . . . . . . . . . . . . . . . . . .  29
+     5.1.  Data Alphabets  . . . . . . . . . . . . . . . . . . . . .  30
+       5.1.1.  M-HEX . . . . . . . . . . . . . . . . . . . . . . . .  30
+       5.1.2.  M-OPT16 . . . . . . . . . . . . . . . . . . . . . . .  30
+       5.1.3.  M-OPT32 . . . . . . . . . . . . . . . . . . . . . . .  31
+     5.2.  Framing . . . . . . . . . . . . . . . . . . . . . . . . .  31
+     5.3.  Bit Packing, Length, and Padding  . . . . . . . . . . . .  33
+     5.4.  Keying  . . . . . . . . . . . . . . . . . . . . . . . . .  33
+     5.5.  Receiver Requirements . . . . . . . . . . . . . . . . . .  34
+   6.  Expected Performance  . . . . . . . . . . . . . . . . . . . .  35
+     6.1.  Measured Error Performance  . . . . . . . . . . . . . . .  36
+   7.  Transport and Application Guidance  . . . . . . . . . . . . .  38
+     7.1.  TCP . . . . . . . . . . . . . . . . . . . . . . . . . . .  38
+     7.2.  Delay- and Disruption-Tolerant Networking . . . . . . . .  39
+     7.3.  Application Design  . . . . . . . . . . . . . . . . . . .  39
+   8.  Regulatory Considerations . . . . . . . . . . . . . . . . . .  40
+     8.1.  Authorization . . . . . . . . . . . . . . . . . . . . . .  40
+     8.2.  Station Identification  . . . . . . . . . . . . . . . . .  41
+     8.3.  Automatic Control . . . . . . . . . . . . . . . . . . . .  42
+     8.4.  Specified Digital Codes . . . . . . . . . . . . . . . . .  43
+     8.5.  Encryption  . . . . . . . . . . . . . . . . . . . . . . .  43
+     8.6.  Permitted Traffic and the Gateway Problem . . . . . . . .  44
+     8.7.  Bandwidth and Symbol Rate . . . . . . . . . . . . . . . .  45
+   9.  Security Considerations . . . . . . . . . . . . . . . . . . .  45
+     9.1.  Threat Model  . . . . . . . . . . . . . . . . . . . . . .  45
+     9.2.  No Confidentiality  . . . . . . . . . . . . . . . . . . .  46
+     9.3.  Strength of the Authenticator . . . . . . . . . . . . . .  47
+     9.4.  The Gateway Is the Attack Surface . . . . . . . . . . . .  48
+     9.5.  Resource Exhaustion . . . . . . . . . . . . . . . . . . .  48
+     9.6.  Privacy . . . . . . . . . . . . . . . . . . . . . . . . .  49
+     9.7.  Operator Control and Safety . . . . . . . . . . . . . . .  49
+   10. IANA Considerations . . . . . . . . . . . . . . . . . . . . .  49
+     10.1.  NDAS PDU Types . . . . . . . . . . . . . . . . . . . . .  50
+     10.2.  NDAS Compression Rule Identifiers  . . . . . . . . . . .  50
+     10.3.  NDAS Bearer Mappings . . . . . . . . . . . . . . . . . .  50
+     10.4.  NDAS MSE Profiles  . . . . . . . . . . . . . . . . . . .  51
+     10.5.  Note on the Independent Submission Stream  . . . . . . .  51
+   11. Implementation Status . . . . . . . . . . . . . . . . . . . .  51
+   12. Open Issues . . . . . . . . . . . . . . . . . . . . . . . . .  53
+   Acknowledgements  . . . . . . . . . . . . . . . . . . . . . . . .  53
+   References  . . . . . . . . . . . . . . . . . . . . . . . . . . .  53
+     Normative References  . . . . . . . . . . . . . . . . . . . . .  53
+     Informative References  . . . . . . . . . . . . . . . . . . . .  54
+   Appendix A.  Morse Symbol Costs . . . . . . . . . . . . . . . . .  57
+   Appendix B.  Capacity Derivation and the Varn Code Extension  . .  58
+     B.1.  Capacity  . . . . . . . . . . . . . . . . . . . . . . . .  58
+     B.2.  The Varn Code Extension . . . . . . . . . . . . . . . . .  59
 
 
 
@@ -170,13 +170,14 @@ Pesce                     Expires 19 June 2027                  [Page 3]
 Internet-Draft            IPv4 over Morse Code             December 2026
 
 
-     C.1.  Rule 1: IPv4 and UDP, Fully Elided  . . . . . . . . . . .  58
-     C.2.  Rule 2: IPv4 and ICMP Echo  . . . . . . . . . . . . . . .  59
-     C.3.  Rule 3: IPv4 and TCP, Delta-Coded . . . . . . . . . . . .  60
-   Appendix D.  Worked Example . . . . . . . . . . . . . . . . . . .  62
-     D.1.  Link Establishment  . . . . . . . . . . . . . . . . . . .  63
-   Appendix E.  Reference Implementation . . . . . . . . . . . . . .  64
-   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  64
+   Appendix C.  Mandatory Compression Rules  . . . . . . . . . . . .  60
+     C.1.  Rule 1: IPv4 and UDP, Fully Elided  . . . . . . . . . . .  60
+     C.2.  Rule 2: IPv4 and ICMP Echo  . . . . . . . . . . . . . . .  61
+     C.3.  Rule 3: IPv4 and TCP  . . . . . . . . . . . . . . . . . .  62
+   Appendix D.  Worked Example . . . . . . . . . . . . . . . . . . .  63
+     D.1.  Link Establishment  . . . . . . . . . . . . . . . . . . .  65
+   Appendix E.  Reference Implementation . . . . . . . . . . . . . .  66
+   Author's Address  . . . . . . . . . . . . . . . . . . . . . . . .  66
 
 1.  Introduction
 
@@ -211,13 +212,12 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    rather than to be human-readable, and quantifies what the resulting
    link can and cannot do.
 
-1.1.  Relationship to Prior Work on Unconventional Bearers
 
-   [RFC1149] specifies the transmission of IP datagrams on avian
-   carriers, and [RFC2549] adds quality of service to that
-   specification.  [RFC4824] specifies IP over the Semaphore Flag
-   Signaling System.  These documents were published on or about 1 April
-   of their respective years and are not intended to be deployed.
+
+
+
+
+
 
 
 
@@ -225,6 +225,14 @@ Pesce                     Expires 19 June 2027                  [Page 4]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
+
+1.1.  Relationship to Prior Work on Unconventional Bearers
+
+   [RFC1149] specifies the transmission of IP datagrams on avian
+   carriers, and [RFC2549] adds quality of service to that
+   specification.  [RFC4824] specifies IP over the Semaphore Flag
+   Signaling System.  These documents were published on or about 1 April
+   of their respective years and are not intended to be deployed.
 
    This document is not of that character, and the distinction is
    operational rather than tonal.  The bearer specified here is in
@@ -260,6 +268,20 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    implementations of any mapping MUST implement NDAS as specified in
    Section 4.
 
+   NDAS is specified here rather than in a fourth document of its own
+   because an adaptation sublayer cannot be tested without a bearer, and
+   Morse is the bearer every implementer can test against: it needs no
+   particular software at the far end.  The cost is that an implementer
+   of the JS8 or JTTY mapping must read this document.
+
+
+
+
+Pesce                     Expires 19 June 2027                  [Page 5]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
+
 1.3.  Scope and Non-Goals
 
    In scope: the carriage of IPv4 [RFC791] datagrams; the format of NDAS
@@ -274,20 +296,12 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    *  *IPv6.* This document and its companions cover IPv4 only.
       [RFC8200] requires every link that carries IPv6 to carry packets
       of 1280 octets.  At the 7.11 bit/s of Table 2 a 1280-octet
-
-
-
-Pesce                     Expires 19 June 2027                  [Page 5]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
       datagram is about 24 minutes of keying, about 48 minutes at the
-      default 50 percent duty cycle of Section 4.11, during which the
+      default 50 percent duty cycle of Section 4.12, during which the
       link can do nothing else; and the JS8 and JTTY mappings cannot
       reach 1280 octets at all within the eight-fragment limit of
-      Section 4.4.  IPv4 sets no comparable floor on the link
-      (Section 4.9).  IPv6 support is left to future work.
+      Section 4.5.  IPv4 sets no comparable floor on the link
+      (Section 4.10).  IPv6 support is left to future work.
 
    *  *Routing.* An NDAS link is a point-to-point or small-net link.
       Routing over a mesh of such links is a separate problem; see
@@ -312,6 +326,18 @@ Internet-Draft            IPv4 over Morse Code             December 2026
       authorized where other emissions are not, and it can be generated
       and received by equipment that cannot run software.
 
+
+
+
+
+
+
+
+Pesce                     Expires 19 June 2027                  [Page 6]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
+
 2.  Conventions and Terminology
 
    The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT",
@@ -330,14 +356,6 @@ Internet-Draft            IPv4 over Morse Code             December 2026
       independent sublayer specified in Section 4.
 
    Bearer  The radio mode carrying NDAS PDUs: Morse in this document,
-
-
-
-Pesce                     Expires 19 June 2027                  [Page 6]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
       JS8 or JTTY in the companion documents.
 
    Mapping  The bearer-specific specification of how an NDAS PDU is
@@ -349,7 +367,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
    Link  The association between two stations that have exchanged HELLO
       PDUs.  A station supports up to three concurrent links, identified
-      by a two-bit Link Identifier (Section 4.6).
+      by a two-bit Link Identifier (Section 4.7).
 
    Element  A single dot or dash.
 
@@ -369,6 +387,13 @@ Internet-Draft            IPv4 over Morse Code             December 2026
       network, and which is therefore responsible for the traffic policy
       of Section 8.6.
 
+
+
+Pesce                     Expires 19 June 2027                  [Page 7]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
+
    Example call signs in this document are QA1ABC and QB2DEF.  They are
    fictional and cannot collide with a real station: the ITU Radio
    Regulations do not allocate the QAA to QZZ series to any
@@ -382,17 +407,6 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    amateur software, is _not_ safe in this sense: it is a well-formed
    call sign in the United States series and MUST NOT be transmitted.
    See Section 8.1.
-
-
-
-
-
-
-
-Pesce                     Expires 19 June 2027                  [Page 7]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
 
    Numeric literals prefixed 0x are hexadecimal and those prefixed 0b
    are binary.  Morse procedure signals are written between angle
@@ -425,6 +439,17 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
    All Morse durations are integer multiples of the dot unit, written u:
 
+
+
+
+
+
+
+Pesce                     Expires 19 June 2027                  [Page 8]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
+
            +=======================================+==========+
            | Interval                              | Duration |
            +=======================================+==========+
@@ -440,15 +465,6 @@ Internet-Draft            IPv4 over Morse Code             December 2026
            +---------------------------------------+----------+
 
                 Table 1: Morse timing, from ITU-R M.1677-1
-
-
-
-
-
-Pesce                     Expires 19 June 2027                  [Page 8]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
 
    Speed is conventionally expressed in words per minute (WPM),
    calibrated on the reference word PARIS together with its trailing
@@ -479,6 +495,17 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    is given in Appendix A.  Three consequences drive the design of the
    Morse mapping:
 
+
+
+
+
+
+
+Pesce                     Expires 19 June 2027                  [Page 9]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
+
    1.  Hexadecimal, the obvious encoding for binary data and the one
        used by [RFC1149], is a poor choice.  Its sixteen characters
        average 14.375 u, because six of them are figures and figures are
@@ -496,16 +523,6 @@ Internet-Draft            IPv4 over Morse Code             December 2026
        counter-intuitive result, and it is why Section 5.1 makes a
        sixteen-character alphabet the default.
 
-
-
-
-
-
-Pesce                     Expires 19 June 2027                  [Page 9]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
 3.4.  Capacity
 
    Morse is a noiseless channel with unequal symbol costs in the sense
@@ -518,6 +535,32 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    capacity of 0.50886 bit/u, equivalently 1.9652 u/bit, equivalently
    8.48 bit/s at 20 WPM.  That is the ceiling for any encoding that uses
    standard Morse characters with standard timing.  Measured against it:
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 10]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
 
     +===========================+========+=================+==========+
     | Encoding                  |  u/bit | bit/s at 20 WPM |       of |
@@ -553,15 +596,6 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    Appendix B as an optional extension.  Deployments considering it
    should note that 3.9 percent of a 7 bit/s link is 0.28 bit/s.
 
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 10]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
    For comparison, an unconstrained on-off keyed binary stream at one
    dot unit per bit would achieve 16.67 bit/s at the same keying speed,
    1.97 times the Morse capacity bound.  The entire cost of Morse
@@ -575,6 +609,15 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    is shaped by it.
 
    No forward error correction.  Morse carries none.  A single misread
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 11]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
+
       element corrupts one symbol, which is four or five payload bits.
       The Morse mapping therefore makes a frame check sequence mandatory
       (Section 4.3), whereas the JS8 and JTTY mappings can rely on the
@@ -594,29 +637,20 @@ Internet-Draft            IPv4 over Morse Code             December 2026
       bit/s a fade of ten seconds destroys roughly nine octets, which
       may be an entire fragment.  Retransmission of a fragment during
       the same fade is wasted, so the retransmission timers of
-      Section 4.10 are deliberately long and randomized.
+      Section 4.11 are deliberately long and randomized.
 
    Availability is scheduled by physics, not by the link layer.  An HF
       path opens and closes with the diurnal and seasonal behaviour of
       the ionosphere.  An NDAS link may be unavailable for twelve hours
       and then available for four.  An implementation MUST NOT treat
       prolonged unreachability as a permanent failure, and MUST NOT tear
-      down link state on inactivity alone; see Section 4.10.
+      down link state on inactivity alone; see Section 4.11.
 
    The channel is shared with humans.  Morse sub-bands are occupied by
       operators conducting conversations.  An NDAS station is a guest
-      there.  Channel access (Section 4.11) is accordingly conservative,
+      there.  Channel access (Section 4.12) is accordingly conservative,
       and the transmission of NDAS PDUs is subject to a hard duty-cycle
       cap.
-
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 11]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
 
 4.  The Narrowband Datagram Adaptation Sublayer
 
@@ -625,6 +659,20 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    [I-D.pesce-ndas-jtty].
 
 4.1.  Model
+
+
+
+
+
+
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 12]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
 
                +-------------------------------------------------+
                |     IPv4  (via a host network interface)        |
@@ -640,7 +688,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
                +-------------------------------------------------+
 
    The service NDAS offers upward is an unreliable, unordered,
-   connectionless datagram service with a configured MTU (Section 4.9),
+   connectionless datagram service with a configured MTU (Section 4.10),
    suitable for presentation to the host as a point-to-point network
    interface.  The service NDAS requires downward from a mapping is the
    ability to transmit an octet string of a mapping-determined maximum
@@ -649,7 +697,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    whether the mapping's own integrity check (if any) passed.
 
    NDAS does not provide ordering, and provides reliability only when
-   the optional ARQ profile of Section 4.12 is enabled.
+   the optional ARQ profile of Section 4.13 is enabled.
 
 4.2.  PDU Format
 
@@ -664,16 +712,6 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    common case, and its one-octet size is the principal reason NDAS is
    usable at all at these rates.
 
-
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 12]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
                         0   1   2   3   4   5   6   7
                       +---+---+---+---+---+---+---+---+
                       | 0 |  C    |  LID  |    SEQ    |
@@ -684,6 +722,14 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    C (bits 1-2), Continuation  0b00 SOLE  The payload is a complete
          datagram.
                                0b01 FIRST  The payload is the first
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 13]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
+
          fragment of a datagram.  Receipt discards any reassembly
          already in progress on this link.
                                0b10 MORE  An intermediate fragment.
@@ -691,7 +737,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
    LID (bits 3-4), Link Identifier  Identifies the link. 0b00 is
       reserved for unassociated and broadcast traffic; 0b01 through 0b11
-      identify established links (Section 4.6).
+      identify established links (Section 4.7).
 
    SEQ (bits 5-7), Sequence  For C = FIRST, MORE, or LAST, the zero-
       based index of this fragment within the datagram.  For C = SOLE,
@@ -721,62 +767,16 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    LID (bits 6-7)  As for the short header.
 
    SEQ (bits 8-11)  Type-specific.  For the compressed data types it is
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 13]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
       the fragment index, as in the short header, and values 8 through
       15 MUST NOT be used.  For control types it is as defined per type.
 
    PARAM (bits 12-15)  Type-specific.
 
-4.2.3.  PDU Types
 
-         +=======+============+============+====================+
-         |  TYPE | Name       | PARAM      | Reference          |
-         +=======+============+============+====================+
-         |     0 | Reserved   | -          | MUST NOT be sent;  |
-         |       |            |            | discard on receipt |
-         +-------+------------+------------+--------------------+
-         |     1 | BEACON     | capability | Section 4.7        |
-         +-------+------------+------------+--------------------+
-         |     2 | HELLO      | profile    | Section 4.6        |
-         +-------+------------+------------+--------------------+
-         |     3 | HELLO-ACK  | profile    | Section 4.6        |
-         +-------+------------+------------+--------------------+
-         |     4 | ACK        | reserved   | Section 4.12       |
-         +-------+------------+------------+--------------------+
-         |     5 | NAK        | reserved   | Section 4.12       |
-         +-------+------------+------------+--------------------+
-         |     6 | KEEPALIVE  | reserved   | Section 4.10       |
-         +-------+------------+------------+--------------------+
-         |     7 | CSOLE      | rule ID    | Section 4.5        |
-         +-------+------------+------------+--------------------+
-         |     8 | CFIRST     | rule ID    | Section 4.5        |
-         +-------+------------+------------+--------------------+
-         |     9 | CMORE      | rule ID    | Section 4.5        |
-         +-------+------------+------------+--------------------+
-         |    10 | CLAST      | rule ID    | Section 4.5        |
-         +-------+------------+------------+--------------------+
-         |    11 | ABORT      | reason     | Section 4.14       |
-         +-------+------------+------------+--------------------+
-         |    12 | ID         | reserved   | Section 8.2        |
-         +-------+------------+------------+--------------------+
-         |    13 | ECHO       | reserved   | Section 4.13       |
-         +-------+------------+------------+--------------------+
-         |    14 | ECHO-REPLY | reserved   | Section 4.13       |
-         +-------+------------+------------+--------------------+
-         |    15 | MAP        | length     | Section 4.8        |
-         +-------+------------+------------+--------------------+
-         | 16-30 | Unassigned | -          | -                  |
-         +-------+------------+------------+--------------------+
-         |    31 | ESCAPE     | -          | Section 4.2.4      |
-         +-------+------------+------------+--------------------+
+
+
+
+
 
 
 
@@ -786,7 +786,61 @@ Pesce                     Expires 19 June 2027                 [Page 14]
 Internet-Draft            IPv4 over Morse Code             December 2026
 
 
+4.2.3.  PDU Types
+
+         +=======+============+============+====================+
+         |  TYPE | Name       | PARAM      | Reference          |
+         +=======+============+============+====================+
+         |     0 | Reserved   | -          | MUST NOT be sent;  |
+         |       |            |            | discard on receipt |
+         +-------+------------+------------+--------------------+
+         |     1 | BEACON     | capability | Section 4.8        |
+         +-------+------------+------------+--------------------+
+         |     2 | HELLO      | profile    | Section 4.7        |
+         +-------+------------+------------+--------------------+
+         |     3 | HELLO-ACK  | profile    | Section 4.7        |
+         +-------+------------+------------+--------------------+
+         |     4 | ACK        | reserved   | Section 4.13       |
+         +-------+------------+------------+--------------------+
+         |     5 | NAK        | reserved   | Section 4.13       |
+         +-------+------------+------------+--------------------+
+         |     6 | KEEPALIVE  | reserved   | Section 4.11       |
+         +-------+------------+------------+--------------------+
+         |     7 | CSOLE      | rule ID    | Section 4.6        |
+         +-------+------------+------------+--------------------+
+         |     8 | CFIRST     | rule ID    | Section 4.6        |
+         +-------+------------+------------+--------------------+
+         |     9 | CMORE      | rule ID    | Section 4.6        |
+         +-------+------------+------------+--------------------+
+         |    10 | CLAST      | rule ID    | Section 4.6        |
+         +-------+------------+------------+--------------------+
+         |    11 | ABORT      | reason     | Section 4.15       |
+         +-------+------------+------------+--------------------+
+         |    12 | ID         | reserved   | Section 8.2        |
+         +-------+------------+------------+--------------------+
+         |    13 | ECHO       | reserved   | Section 4.14       |
+         +-------+------------+------------+--------------------+
+         |    14 | ECHO-REPLY | reserved   | Section 4.14       |
+         +-------+------------+------------+--------------------+
+         |    15 | MAP        | length     | Section 4.9        |
+         +-------+------------+------------+--------------------+
+         | 16-30 | Unassigned | -          | -                  |
+         +-------+------------+------------+--------------------+
+         |    31 | ESCAPE     | -          | Section 4.2.4      |
+         +-------+------------+------------+--------------------+
+
                          Table 3: NDAS PDU types
+
+
+
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 15]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
 
    A receiver that does not recognize a TYPE MUST discard the PDU
    without generating a response, and MUST NOT treat the unknown type as
@@ -824,7 +878,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    reflection.  The latter has Hamming distance 4 for data words up to
    119 bits [Koopman], and only 2 beyond.  That covers every ACK, NAK,
    KEEPALIVE, ECHO and ECHO-REPLY PDU, with or without the authenticator
-   of Section 9.3, but not every ID PDU: an ID PDU whose call sign
+   of Section 4.4, but not every ID PDU: an ID PDU whose call sign
    exceeds twelve characters, or eight characters when the authenticator
    is present, is longer than 119 bits and is protected only to Hamming
    distance 2.
@@ -832,20 +886,18 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    The FCS is computed over the header and payload, and is transmitted
    after the payload.
 
-
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 15]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
    A mapping MAY declare the NDAS FCS redundant where the bearer
    provides an equivalent or stronger check.  The Morse mapping MUST NOT
    do so: Morse provides no integrity check of its own.  The JS8 mapping
    omits the NDAS FCS in its default profiles, because each JS8 frame
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 16]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
+
    carries a 12-bit cyclic redundancy check beneath a forward error
    correcting code.  The JTTY mapping retains the NDAS FCS even though
    its frames are similarly protected, because JTTY does not mark the
@@ -857,9 +909,86 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    appears to be a data PDU or a control PDU, since the LID and TYPE
    fields of a corrupted PDU cannot be trusted.  Where ARQ is enabled,
    the lost fragment is reported by the ACK sent on T_frag expiry
-   (Section 4.12).
+   (Section 4.13).
 
-4.4.  Fragmentation and Reassembly
+4.4.  Authentication
+
+   An OPTIONAL authentication extension is defined for deployments that
+   need origin authentication; its strength and limits are assessed in
+   Section 9.3.  It is enabled on a link by configuration at both
+   stations, and nothing in the PDU signals its presence.  When it is
+   enabled, a four-octet authenticator is inserted between the payload
+   and the FCS, so that the FCS covers the authenticator.
+
+   That ordering determines the order of operations at the receiver,
+   which MUST be: verify the FCS over the header, payload and
+   authenticator together; then verify and strip the authenticator; then
+   parse the PDU.  Stripping the authenticator before checking the FCS
+   makes every authenticated PDU fail, because the FCS was computed with
+   the authenticator present.  The implementation of Appendix E made
+   exactly that mistake, and the requirement is stated here so that the
+   next one need not.
+
+   The authenticator is the leftmost 32 bits of HMAC-SHA-256 [RFC2104]
+   [RFC6234] computed with a pre-shared key over the concatenation of a
+   one-octet length and the sending station's call sign in uppercase US-
+   ASCII, the PDU header, the payload, and a 64-bit transmission counter
+   encoded most significant octet first.  Including the sender's call
+   sign binds the authenticator to its direction, so that a PDU recorded
+   from one station and replayed to it as though from its peer does not
+   verify.  The counter is not transmitted.  A receiver attempts
+   verification for counter values from its highest-seen value plus one
+   up to its highest-seen value plus a configured window W, defaulting
+   to 16.  A receiver MUST reject a PDU whose authenticator does not
+   verify within the window, and MUST advance its highest-seen value to
+   the counter that verified.
+
+   Keys and counters are held per peer call sign, not per LID, so that
+   they survive the replacement of a link and apply before a link
+   exists.  For each peer a station holds the key it shares with that
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 17]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
+
+   peer, a send counter for the PDUs it sends to that peer, and a
+   highest-seen counter for the PDUs it receives from that peer; a
+   deployment may use one key for every pair of stations or one per
+   pair.  Counter state MUST be persisted across restarts and power
+   failures.  Which peer's state applies to a PDU is determined as
+   follows.
+
+   *  A PDU on LID 1 to 3, other than HELLO and HELLO-ACK, uses the
+      state of the peer bound to that LID, and the sender's call sign in
+      the MAC input is that of the station that sent it.
+
+   *  HELLO and HELLO-ACK, whatever LID their header carries, and BEACON
+      and ID on LID 0, use the call sign carried in the PDU's own
+      payload as the sender's call sign in the MAC input, and the
+      receiver uses the key and counters it holds for that call sign.
+      The sender of a HELLO or HELLO-ACK uses the key and send counter
+      it holds for the station the PDU is addressed to.
+
+   *  BEACON and ID on LID 0 are addressed to no peer.  The sender
+      computes them with a key it designates for broadcasts and a
+      broadcast send counter of its own.  A receiver verifies them with
+      the key it holds for the sender's call sign, against a broadcast
+      highest-seen counter that it holds for that call sign separately
+      from the counter of that peer's other PDUs; so only the stations
+      given the sender's broadcast key can verify them.
+
+   *  A MAP names no sender.  When authentication is configured, a
+      station MUST NOT send MAP on LID 0, MUST NOT accept MAP on LID 0,
+      and sends it on an established link instead.
+
+   *  An ABORT on LID 0 carries no authenticator.  It can only cancel a
+      pending HELLO (Section 4.7), and a receiver processes it without
+      verification.
+
+4.5.  Fragmentation and Reassembly
 
    A datagram that does not fit in one PDU is divided into fragments.
    The first carries C = FIRST (or TYPE = CFIRST) with SEQ = 0,
@@ -871,6 +1000,15 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    counter, which has three useful consequences: a receiver can detect
    any combination of losses, a selective acknowledgement is exactly one
    octet, and a retransmitted fragment is idempotent.
+
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 18]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
 
    At most one datagram may be in flight per link in each direction.
    This is a deliberate restriction.  A single datagram occupies the
@@ -889,17 +1027,8 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    compressed datagrams, the same rule identifier; a receiver MUST
    discard the reassembly if this is violated.
 
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 16]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
    An incomplete reassembly MUST be discarded when the reassembly timer
-   of Section 4.10 expires.  A receiver MUST NOT deliver a partially
+   of Section 4.11 expires.  A receiver MUST NOT deliver a partially
    reassembled datagram upward under any circumstances.
 
    Fragments of a datagram SHOULD be transmitted in ascending index
@@ -919,7 +1048,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    form or compression rule, both of which the first fragment
    establishes.
 
-4.5.  Static Context Header Compression
+4.6.  Static Context Header Compression
 
    Header compression is not an optimization on an NDAS link; it is the
    difference between a usable link and an unusable one.  A minimal IPv4
@@ -927,33 +1056,32 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    headers alone take 31.5 seconds, before any payload.  Compressed to
    one octet they take 1.1 seconds.
 
+
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 19]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
+
    NDAS uses a static-context scheme in the manner of [RFC8724]: both
    ends hold an identical, out-of-band provisioned set of rules, each
    rule describing a header pattern and which fields are elided.
-   Nothing is negotiated on the air and, with one exception, no state is
-   built from observed traffic, so a rule remains usable after an outage
-   of arbitrary length.  The exception is rule 3 (Appendix C.3), whose
-   send-delta fields are coded against the previous segment of the flow.
-   It is confined to that rule, and a station that has lost that state
-   stops using rule 3 until the next SYN segment re-establishes it.
-   This is a better fit than the differential compression of [RFC1144],
-   which depends on the decompressor having seen the previous packet of
-   the flow and resynchronizes by falling back to an uncompressed header
-   -- at these rates, an expensive event.
+   Nothing is negotiated on the air and no state is built from observed
+   traffic, so a rule remains usable after an outage of arbitrary length
+   and the loss of one packet never affects the decompression of
+   another.  This is a better fit than the differential compression of
+   [RFC1144], which depends on the decompressor having seen the previous
+   packet of the flow and resynchronizes by falling back to an
+   uncompressed header -- at these rates, an expensive event.
 
    A rule is identified by a four-bit rule identifier carried in the
    PARAM field of the CSOLE, CFIRST, CMORE, and CLAST types.  Rule
    identifier 0 is reserved and MUST NOT be used on the air; a
    compressed PDU bearing rule identifier 0 MUST be discarded.  Rule
    identifiers 1 through 3 are assigned by this document and MUST be
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 17]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
    implemented.  Rule identifiers 4 through 11 are assigned through the
    registry of Section 10.2 to rules specified in publicly available
    documents.  Rule identifiers 12 through 15 are available for local
@@ -962,8 +1090,8 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    be discarded.
 
    Compression proceeds field by field.  For each field the rule
-   specifies one of five actions.  The first four are a subset of those
-   in [RFC8724] Section 7.4; the fifth is used only by rule 3:
+   specifies one of four actions, a subset of those in [RFC8724]
+   Section 7.4:
 
    elide-fixed  The field has a value fixed by the rule.  It is not
       transmitted.  The decompressor restores the rule's value.  A
@@ -979,16 +1107,6 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    send-lsb(k)  The low-order k bits of the field are transmitted; the
       decompressor takes the remaining high-order bits from the rule.
 
-   send-delta(k)  The difference, modulo 2^32, between the field's value
-      and the value of the same field in the previous segment of the
-      same flow in the same direction is transmitted as a k-bit unsigned
-      integer.  The decompressor adds it, modulo 2^32, to the value it
-      holds for that field and then holds the result.  A compressor MUST
-      NOT apply the rule to a packet whose difference does not fit in k
-      bits, or when it holds no previous value.  The previous value is
-      taken from the most recent segment of the flow in that direction,
-      whether that segment was sent compressed or uncompressed.
-
    Transmitted residues are concatenated with no padding between them,
    most significant bit first, and the result is padded on the right
    with zero bits to an octet boundary.  The decompressor knows each
@@ -999,32 +1117,25 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
 
 
-
-
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 18]
+Pesce                     Expires 19 June 2027                 [Page 20]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
 
-      +====+===============================+==============+=========+
-      | ID | Headers                       | Uncompressed | Residue |
-      +====+===============================+==============+=========+
-      |  1 | IPv4 + UDP, both endpoints    |           28 |       0 |
-      |    | and ports in context          |              |         |
-      +----+-------------------------------+--------------+---------+
-      |  2 | IPv4 + ICMP Echo, endpoints   |           28 |       5 |
-      |    | in context                    |              |         |
-      +----+-------------------------------+--------------+---------+
-      |  3 | IPv4 + TCP, five-tuple in     |           40 |       5 |
-      |    | context, delta-coded sequence |              |         |
-      |    | numbers; not for SYN segments |              |         |
-      +----+-------------------------------+--------------+---------+
+       +====+============================+==============+=========+
+       | ID | Headers                    | Uncompressed | Residue |
+       +====+============================+==============+=========+
+       |  1 | IPv4 + UDP, both endpoints |           28 |       0 |
+       |    | and ports in context       |              |         |
+       +----+----------------------------+--------------+---------+
+       |  2 | IPv4 + ICMP Echo,          |           28 |       5 |
+       |    | endpoints in context       |              |         |
+       +----+----------------------------+--------------+---------+
+       |  3 | IPv4 + TCP, five-tuple in  |           40 |      11 |
+       |    | context, no options        |              |         |
+       +----+----------------------------+--------------+---------+
 
-                    Table 4: Mandatory compression rules
+                   Table 4: Mandatory compression rules
 
    A compressor MUST verify that a candidate rule's elide-fixed fields
    all match before applying it, and MUST fall back to an uncompressed
@@ -1037,7 +1148,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    is fragmented across CFIRST, CMORE and CLAST PDUs that all carry the
    same rule identifier.
 
-4.6.  Link Establishment and Link Identifiers
+4.7.  Link Establishment and Link Identifiers
 
    An amateur call sign is typically six to eight characters and,
    encoded as US-ASCII in M-OPT16, two symbols per character, costs some
@@ -1054,25 +1165,40 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    may use it.  A link uses one LID, from 1 through 3, in both
    directions.  Because data PDUs carry no addresses, a LID MUST
    identify at most one peer at each of the two stations, and it is
-   agreed as follows.  The station sending HELLO proposes in PROPLID a
-   LID that it is not using for any other link.  The responder confirms
-   it by returning the same value in PROPLID of its HELLO-ACK if the
-   responder is not using that LID for a link to another station, and
+   agreed as follows.
+
+   *  The station sending HELLO, the initiator, sends it with LID 0 and
+      sets in PROPLID the bitmap of the LIDs it can use for the link:
+      those it is not using for a link to another station.  A LID it is
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 19]
+Pesce                     Expires 19 June 2027                 [Page 21]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
 
-   otherwise overrides it by returning a LID it is not using.  If the
-   responder has no LID free, it MUST answer with ABORT, reason 4 (LID
-   conflict).  If the LID returned in a HELLO-ACK is one the initiator
-   is using for a link to another station, the initiator MUST send
-   ABORT, reason 4, and MAY retry with a fresh HELLO.  Once the HELLO-
-   ACK is accepted, both stations use the agreed LID in every PDU of the
-   link.
+      using for a link to the same peer counts as usable, because the
+      HELLO replaces that link.  Until the HELLO is answered, aborted or
+      abandoned, the initiator MUST NOT offer or assign any LID in that
+      bitmap for a link with another station.
+
+   *  The responder chooses a LID that is set in the bitmap and that it
+      is not using for a link to another station (a LID it is using for
+      a link to this same peer counts as free), SHOULD choose the lowest
+      such LID, and returns it as a value in PROPLID of its HELLO-ACK,
+      whose header SHOULD carry the same LID.  If no offered LID
+      qualifies, it MUST answer with ABORT, reason 4 (LID conflict).
+
+   *  The initiator MUST discard a HELLO-ACK whose PROPLID is not a LID
+      its HELLO offered.  Otherwise it accepts the HELLO-ACK, and both
+      stations use the agreed LID in every PDU of the link.
+
+   An ABORT answering a HELLO MUST be sent with LID 0.  Its receipt
+   discards only the receiver's pending HELLO and never an established
+   link.  Since the initiator offered only LIDs it can use, the LID the
+   responder returns cannot conflict with another of the initiator's
+   links, and the initiator never needs to refuse it.
 
    HELLO and HELLO-ACK payloads are:
 
@@ -1081,11 +1207,13 @@ Internet-Draft            IPv4 over Morse Code             December 2026
             +--------+--------+----------------+----------------+
                 4 b     4 b      CALLLEN octets      16 b
 
-   PROPLID  In HELLO, the LID the sender proposes for this link.  In
-      HELLO-ACK, the LID the responder confirms or substitutes, which
-      both stations then use.  A receiver takes the LID of the link from
-      PROPLID, not from the header of the HELLO or HELLO-ACK, which MAY
-      carry LID 0.
+   PROPLID  In HELLO, a bitmap of the LIDs the initiator can use for
+      this link: bit weight 0b0001 is LID 1, 0b0010 LID 2 and 0b0100 LID
+      3; at least one MUST be set, and bit weight 0b1000 MUST be 0.  In
+      HELLO-ACK, the value, 1 to 3, of the LID the responder chose,
+      which both stations then use.  A receiver takes the LID of the
+      link from PROPLID, never from the header of the HELLO or HELLO-
+      ACK, and discards a HELLO whose PROPLID violates these rules.
 
    CALLLEN  Length in octets of the sender's call sign, 1 to 15.
 
@@ -1093,7 +1221,18 @@ Internet-Draft            IPv4 over Morse Code             December 2026
       is permitted.
 
    MTU  The largest datagram the sender is willing to reassemble, in
-      octets.  See Section 4.9.
+      octets.  See Section 4.10.
+
+
+
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 22]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
 
    The PARAM field of HELLO and HELLO-ACK carries the profile identifier
    the sender proposes to use for its own transmissions.  Profile
@@ -1103,7 +1242,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
    Link state MUST be retained across bearer outages of arbitrary
    length.  A station MUST NOT discard link state because no PDU has
-   been received for some period; see Section 4.10.  Link state is
+   been received for some period; see Section 4.11.  Link state is
    discarded on receipt of an ABORT for that LID, on receipt of a HELLO
    from the same peer (which replaces it), or by local administrative
    action.
@@ -1113,16 +1252,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    operation for a pre-arranged point-to-point link, because it removes
    a round trip that costs minutes.
 
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 20]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
-4.7.  BEACON
+4.8.  BEACON
 
    A BEACON announces a station's presence, call sign, location and
    capabilities.  It is sent with LID 0.  Its payload is:
@@ -1140,14 +1270,25 @@ Internet-Draft            IPv4 over Morse Code             December 2026
       +=====+======================================================+
       |  12 | Station will accept HELLO.                           |
       +-----+------------------------------------------------------+
-      |  13 | Station implements the ARQ profile of Section 4.12.  |
+      |  13 | Station implements the ARQ profile of Section 4.13.  |
       +-----+------------------------------------------------------+
-      |  14 | Station is a gateway (Section 4.8).                  |
+      |  14 | Station is a gateway (Section 4.9).                  |
       +-----+------------------------------------------------------+
       |  15 | Station is unattended, i.e. under automatic control. |
       +-----+------------------------------------------------------+
 
                  Table 5: BEACON capability bits in PARAM
+
+
+
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 23]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
 
    A BEACON MUST NOT be sent more often than once per 600 seconds on any
    one band.  Beaconing is the behaviour most likely to make an NDAS
@@ -1155,7 +1296,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    implementations SHOULD default to not beaconing at all on a pre-
    arranged link.
 
-4.8.  IP Addressing and the MAP PDU
+4.9.  IP Addressing and the MAP PDU
 
    An NDAS interface is a point-to-point interface.  The Address
    Resolution Protocol [RFC826] MUST NOT be run over an NDAS link: there
@@ -1167,16 +1308,6 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    A MAP PDU advertises the IP prefixes reachable through the sending
    station.  PARAM carries the number of entries, 1 to 15.  Each entry
    is:
-
-
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 21]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
 
                 +--------+--------+--------------------------+
                 |  AF    | PLEN   |  prefix, ceil(PLEN/8) oct|
@@ -1196,7 +1327,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    but interacts badly with the traffic policy requirements of
    Section 8.6, because it invites traffic the operator cannot inspect.
 
-4.9.  MTU
+4.10.  MTU
 
    The NDAS MTU is the largest IPv4 datagram a station will reassemble,
    advertised in HELLO.  The default MUST be 128 octets.  A station MUST
@@ -1206,6 +1337,14 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    fragment payload the mapping can carry.  The Morse mapping places no
    structural limit on PDU length, so for Morse the bound is the
    practical one discussed below.
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 24]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
 
    The default is far below the 576 octets that [RFC791] requires an
    IPv4 host to be able to receive.  That requirement applies end to end
@@ -1226,15 +1365,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    rules provisioned for the expected flows, which yields an
    unfragmented PDU for a typical datagram.
 
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 22]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
-4.10.  Timers
+4.11.  Timers
 
    Every timer in NDAS is between two and four orders of magnitude
    longer than its equivalent in a conventional link layer.  The values
@@ -1266,26 +1397,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 23]
+Pesce                     Expires 19 June 2027                 [Page 25]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
@@ -1297,13 +1409,13 @@ Internet-Draft            IPv4 over Morse Code             December 2026
     |             | * T_turn)               | retransmitting (ARQ    |
     |             |                         | only).                 |
     +-------------+-------------------------+------------------------+
-    | T_retry     | T_ack, then 2 * T_ack,  | Binary exponential     |
-    |             | then 4 * T_ack          | retransmission         |
-    |             |                         | backoff.               |
+    | T_retry     | 2^k * T_ack after the   | Binary exponential     |
+    |             | k-th retransmission     | retransmission backoff |
+    |             |                         | (ARQ only).            |
     +-------------+-------------------------+------------------------+
-    | N_retry     | 3                       | Retransmissions before |
-    |             |                         | the datagram is        |
-    |             |                         | abandoned.             |
+    | N_retry     | 3                       | Retransmission rounds  |
+    |             |                         | before the datagram is |
+    |             |                         | abandoned (ARQ only).  |
     +-------------+-------------------------+------------------------+
     | T_frag      | max(120 s, 4 * T_pdu)   | Maximum gap between    |
     |             |                         | fragments of one       |
@@ -1333,22 +1445,33 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
    T_reasm is sized so that the largest datagram the MTU admits, eight
    fragments, can complete within it at the default 50 percent duty
-   cycle of Section 4.11 with half as much again in margin: eight
+   cycle of Section 4.12 with half as much again in margin: eight
    fragments at that duty cycle occupy at least 16 * T_pdu of elapsed
-   time.  At the default MTU the 900-second floor governs; a datagram of
-   128 octets sent as eight fragments needs about seven minutes at 20
-   WPM in M-OPT16.
+   time.  The 900-second floor governs while 24 * T_pdu is below 900
+   seconds, that is while T_pdu is below 37.5 seconds, which at 20 WPM
+   in M-OPT16, framing included, is a PDU of at most 30 octets: a
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 24]
+Pesce                     Expires 19 June 2027                 [Page 26]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
 
-   T_retry MUST be randomized by multiplying it by a factor drawn
-   uniformly from the interval [1.0, 1.5].  Fading on an HF path is
-   correlated over seconds to tens of seconds, so deterministic
+   fragment payload of 27 octets in a short-header PDU.  A datagram of
+   128 octets sent as eight 16-octet fragments is eight 19-octet PDUs of
+   24.6 seconds each; it needs at least 6.6 minutes at the default duty
+   cycle, and T_reasm is the 900-second floor.  A datagram of 576
+   octets, the largest MTU permitted without an explicit override
+   (Section 4.10), sent as eight 72-octet fragments is eight 75-octet
+   PDUs of 87.6 seconds each; it needs at least 23.4 minutes, and the 24
+   * T_pdu term governs, giving a T_reasm of 35 minutes.
+
+   The wait after the original transmission of a datagram is T_ack, and
+   the wait after its k-th retransmission is T_retry, 2^k * T_ack.
+   Every such wait MUST be randomized by multiplying it by a factor
+   drawn uniformly from the interval [1.0, 1.5].  Fading on an HF path
+   is correlated over seconds to tens of seconds, so deterministic
    retransmission tends to place every attempt inside the same fade.
 
    T_linkstate deserves emphasis.  A conventional link layer treats
@@ -1359,7 +1482,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    data.  Link state MUST persist across process restarts and SHOULD be
    written to non-volatile storage.
 
-4.11.  Channel Access
+4.12.  Channel Access
 
    An NDAS station shares its sub-band with human operators and other
    automated stations.  It MUST implement the following, in order,
@@ -1384,6 +1507,13 @@ Internet-Draft            IPv4 over Morse Code             December 2026
        for at least T_turn + 2 seconds before transmitting again, so
        that the peer has an opportunity to respond.
 
+
+
+Pesce                     Expires 19 June 2027                 [Page 27]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
+
    Collision detection is not possible: the station cannot hear while
    transmitting, and a transmission takes minutes.  Collisions are
    therefore detected only as integrity failures, and are mitigated by
@@ -1394,19 +1524,11 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    An implementation MUST provide the operator with an immediate,
    unconditional means of inhibiting transmission, and MUST cease
    transmitting within one character of its assertion.  Under the rules
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 25]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
    of most administrations the operator is legally responsible for every
    emission; a station that cannot be stopped promptly cannot lawfully
    be operated.
 
-4.12.  Optional ARQ Profile
+4.13.  Optional ARQ Profile
 
    Reliability is OPTIONAL and is off by default.  When both stations
    advertise bit 13 in a BEACON, or agree by configuration, the
@@ -1420,26 +1542,59 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
    A NAK PDU requests retransmission and carries the same one-octet
    bitmap with the sense inverted: a set bit requests fragment i.  A NAK
-   is a hint; an implementation MAY omit NAK entirely and rely on T_ack
-   expiry.
+   is a hint; it acknowledges nothing, and an implementation MAY omit
+   NAK entirely and rely on ACK and on T_ack expiry.
 
-   A receiver with ARQ enabled MUST send an ACK after the LAST or CLAST
-   fragment of a datagram, and MUST send an ACK on T_frag expiry
-   reporting what it has.  A sender retransmits only the fragments not
-   acknowledged.  After N_retry retransmissions of the same fragment
-   set, the sender abandons the datagram and discards it; it MUST NOT
-   signal this to the upper layer other than by not delivering the
-   datagram, since IP is permitted to lose packets.
+   A receiver with ARQ enabled MUST send an ACK when it completes a
+   datagram, MUST send an ACK after the LAST or CLAST fragment of a
+   datagram reporting what it has (one ACK serves both when the LAST
+   completes the datagram), and MUST send an ACK on T_frag expiry
+   reporting what it has, once for each gap.  A LAST or CLAST fragment
+   for which no FIRST or CFIRST was received draws no ACK, since the
+   receiver holds no state for it (Section 4.5); the sender recovers on
+   T_ack expiry.
+
+   With ARQ enabled, a datagram is in flight from its first transmission
+   until it is completely acknowledged or abandoned, and a sender holds
+   later datagrams for the same link until then.  On an ACK that leaves
+   fragments unacknowledged, the sender retransmits those fragments, and
+   only those, at once; on a NAK it MAY retransmit the unacknowledged
+   fragments the NAK requests; and on expiry of the wait of Section 4.11
+   it retransmits every fragment not yet acknowledged.  Each of these is
+   one retransmission round.  If the datagram is still not completely
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 28]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
+
+   acknowledged when a round would exceed N_retry, or when the wait
+   after the last round expires, the sender abandons the datagram and
+   discards it; it MUST NOT signal this to the upper layer other than by
+   not delivering the datagram, since IP is permitted to lose packets.
+
+   NDAS carries no datagram identifier (Section 4.5), so a receiver
+   cannot tell the retransmission of a datagram whose ACK was lost from
+   a new datagram, and delivers it a second time.  IP does not promise
+   to suppress duplicates, and an upper layer that cannot tolerate one
+   must already guard against duplication elsewhere in the path.
 
    ARQ roughly halves goodput on a link with few errors, because every
    datagram now costs a turnaround and an acknowledgement, and the
    turnaround is where the human-supervised station spends its time.  It
-   earns its cost only where the error rate is high and the upper layer
-   cannot retransmit cheaply.  The RECOMMENDED configuration is ARQ
-   disabled, with reliability provided end to end by the transport
-   chosen per Section 7.
+   earns its cost only where the loss rate is high and the upper layer
+   cannot retransmit cheaply.  For the JS8 and JTTY mappings, whose
+   frames are protected by forward error correction, the RECOMMENDED
+   configuration is ARQ disabled, with reliability provided end to end
+   by the transport chosen per Section 7.  For the Morse mapping, which
+   has no forward error correction, the operators SHOULD enable ARQ at
+   both stations when the PDU loss rate a station estimates from its
+   frame check sequence failures (Section 6.1) exceeds 10 percent, and
+   MAY disable it otherwise.
 
-4.13.  ECHO and ECHO-REPLY
+4.14.  ECHO and ECHO-REPLY
 
    ECHO and ECHO-REPLY provide a link-layer reachability test that does
    not depend on IP being configured, which is useful during
@@ -1448,29 +1603,28 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    once per 120 seconds per link, and MAY decline to answer ECHO when
    its duty cycle budget is exhausted.
 
+4.15.  ABORT
 
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 26]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
-4.14.  ABORT
-
-   ABORT discards link state.  PARAM is a reason code: 0 unspecified, 1
-   administrative shutdown, 2 profile not supported, 3 MTU unacceptable,
-   4 LID conflict, 5 traffic policy violation (Section 8.6), 6 through
-   15 unassigned.  ABORT has no payload and is not acknowledged.  A
-   station MUST tolerate the loss of an ABORT, which is why link state
-   is also discarded on receipt of a fresh HELLO.
+   ABORT discards link state; sent with LID 0 in answer to a HELLO, it
+   discards only the pending HELLO (Section 4.7).  PARAM is a reason
+   code: 0 unspecified, 1 administrative shutdown, 2 profile not
+   supported, 3 MTU unacceptable, 4 LID conflict, 5 traffic policy
+   violation (Section 8.6), 6 through 15 unassigned.  ABORT has no
+   payload and is not acknowledged.  A station MUST tolerate the loss of
+   an ABORT, which is why link state is also discarded on receipt of a
+   fresh HELLO.
 
 5.  The Morse Mapping
 
    This section specifies how an NDAS PDU becomes a sequence of Morse
    characters.  The mapping is named MSE, the Morse Symbol Encoding.
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 29]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
 
 5.1.  Data Alphabets
 
@@ -1509,7 +1663,21 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 27]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 30]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
@@ -1565,7 +1733,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 28]
+Pesce                     Expires 19 June 2027                 [Page 31]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
@@ -1595,7 +1763,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    A sender MAY abort a transmission in progress by sending <HH>, eight
    dots, the conventional error signal.  A receiver that observes <HH>
    MUST discard the transmission in progress.  This is useful when the
-   operator asserts the transmit inhibit of Section 4.11 mid-PDU.
+   operator asserts the transmit inhibit of Section 4.12 mid-PDU.
 
    Framing overhead is <CT> at 18 u, the profile character at up to 22
    u, and <AR> at 16 u: at most 56 u, 3.4 seconds at 20 WPM, and 54 u,
@@ -1604,7 +1772,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    octet bitmap and an 8-bit FCS -- so in profile 1 it is eight payload
    symbols against three framing characters, and framing is about 49
    percent of the transmission.  For a 128-octet PDU it is 2.2 percent.
-   The asymmetry is why Section 4.12 defaults to off.
+   The asymmetry is why Section 4.13 defaults to off.
 
 
 
@@ -1621,7 +1789,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 29]
+Pesce                     Expires 19 June 2027                 [Page 32]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
@@ -1677,7 +1845,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 30]
+Pesce                     Expires 19 June 2027                 [Page 33]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
@@ -1733,7 +1901,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 31]
+Pesce                     Expires 19 June 2027                 [Page 34]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
@@ -1789,7 +1957,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 32]
+Pesce                     Expires 19 June 2027                 [Page 35]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
@@ -1814,12 +1982,15 @@ Internet-Draft            IPv4 over Morse Code             December 2026
       long minimum TTL.
 
    A TCP connection establishment
-      Three segments of 40 octets uncompressed.  Rule 3 cannot carry the
-      SYN or the SYN-ACK (Appendix C.3), so each is sent as a 43-octet
-      uncompressed PDU of about 52 seconds; only the final ACK
-      compresses, to a 9-octet PDU of about 13 seconds.  That is about
-      two minutes of airtime plus turnarounds before one octet of data
-      moves, against a default initial retransmission timeout of 1
+      Three segments of 40 octets before options.  The SYN and the SYN-
+      ACK normally carry a Maximum Segment Size option, which rule 3
+      does not admit (Appendix C.3), so each goes as a 47-octet
+      uncompressed PDU -- a one-octet short header, a 44-octet segment
+      and the FCS -- of about 56 seconds with framing; the final ACK
+      compresses to a 15-octet PDU, a two-octet header, the eleven-octet
+      residue and the FCS, of about 20 seconds.  That is about two and a
+      quarter minutes of airtime plus turnarounds before one octet of
+      data moves, against a default initial retransmission timeout of 1
       second [RFC6298].  This is the subject of Section 7.
 
    For calibration against the companion documents: at 20 WPM in M-OPT16
@@ -1839,17 +2010,17 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    below are for that implementation's demodulator -- a Goertzel tone
    detector with a median filter and adaptive element-timing estimation
    -- at 20 words per minute in M-OPT16, 20 trials per cell.  The
-   symbols column counts every character after <CT>, including the
-   profile character.  With 20 trials, the 95 percent confidence
-   interval on a cell is roughly plus or minus 20 percentage points near
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 33]
+Pesce                     Expires 19 June 2027                 [Page 36]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
 
+   symbols column counts every character after <CT>, including the
+   profile character.  With 20 trials, the 95 percent confidence
+   interval on a cell is roughly plus or minus 20 percentage points near
    the middle of the range, so differences smaller than that, including
    the non-monotonic steps in the 0 dB column, are not significant.
 
@@ -1884,27 +2055,32 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
    *  An implementation SHOULD estimate the per-symbol error rate from
       its own frame check sequence failures and SHOULD reduce the PDU
-      size when it rises, allowing NDAS fragmentation (Section 4.4) to
+      size when it rises, allowing NDAS fragmentation (Section 4.5) to
       carry larger datagrams as several smaller PDUs.  Halving the PDU
       size roughly takes the square root of the per-PDU success rate at
       a given signal-to-noise ratio, raising it, and the extra one-octet
       header per fragment costs 2.3 percent.
 
-   *  The ARQ profile of Section 4.12, which this document otherwise
-      recommends leaving disabled, earns its cost on a Morse link in a
-      way it does not on JS8 or JTTY, precisely because Morse has no
-      forward error correction and the loss rate is therefore both
-      higher and more sensitive to PDU size.
 
 
 
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 34]
+
+
+Pesce                     Expires 19 June 2027                 [Page 37]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
+
+   *  The ARQ profile of Section 4.13, which is recommended disabled on
+      JS8 and JTTY, earns its cost on a Morse link, precisely because
+      Morse has no forward error correction and the loss rate is
+      therefore both higher and more sensitive to PDU size.  The same
+      frame check sequence failures give the PDU loss rate against which
+      Section 4.13 sets the threshold of 10 percent for enabling it: in
+      Table 11, every cell at -3 dB and four of the six at 0 dB.
 
    The absolute figures should not be read as the sensitivity of Morse.
    A Morse signal occupies on the order of 100 Hz, so a receiver with a
@@ -1947,6 +2123,13 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    *  An outage of hours is normal.  TCP keepalive and user timeouts
       will abort connections that would have completed.
 
+
+
+Pesce                     Expires 19 June 2027                 [Page 38]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
+
    An implementation MUST NOT present an NDAS interface in a way that
    invites unmodified TCP traffic across it without the operator's
    explicit action.  Where TCP must be carried, implementations SHOULD
@@ -1954,14 +2137,6 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    proxy, so that only the proxy's own protocol crosses the link.  Where
    TCP is carried end to end regardless, the operator MUST configure, at
    minimum: an initial retransmission timeout of at least 60 seconds, a
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 35]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
    maximum retransmission timeout of at least 1800 seconds, a user
    timeout of at least 7200 seconds, a maximum segment size matched to
    the NDAS MTU, window scaling disabled, selective acknowledgement
@@ -2002,21 +2177,18 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    following guidance is worth more than any link-layer optimization in
    this document.
 
-   *  Prefer a compact binary encoding, for example CBOR [RFC8949], over
-      a textual one.  A JSON object that costs 180 octets costs 90 in
-      CBOR, a saving of 101 seconds.
 
 
 
 
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 36]
+Pesce                     Expires 19 June 2027                 [Page 39]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
+
+   *  Prefer a compact binary encoding, for example CBOR [RFC8949], over
+      a textual one.  A JSON object that costs 180 octets costs 90 in
+      CBOR, a saving of 101 seconds.
 
    *  Do not run service discovery, time synchronization, routing
       protocols, or telemetry across the link.  A single Network Time
@@ -2026,7 +2198,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
    *  Pre-share anything that can be pre-shared: resolver caches,
       certificates, dictionaries, message templates.  The compression
-      rules of Section 4.5 are the formalization of this idea at the
+      rules of Section 4.6 are the formalization of this idea at the
       header level; apply the same thinking at the application level.
 
    *  Compress payloads above a few dozen octets.  At these rates even
@@ -2036,7 +2208,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
    *  Do not use TLS on this link if it can be avoided.  A full
       handshake is several kilooctets, hours of airtime.  Where
-      authentication is needed, see Section 9.3; where confidentiality
+      authentication is needed, see Section 4.4; where confidentiality
       is needed, see Section 8.5, which explains why it is probably
       prohibited.
 
@@ -2062,17 +2234,15 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    sign, and MUST refuse to transmit if the configured call sign is
    absent or is the example value.  This is not a formality: a station
    transmitting with an unconfigured identifier is unlawful in every
-   administration.
 
 
 
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 37]
+Pesce                     Expires 19 June 2027                 [Page 40]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
+
+   administration.
 
 8.2.  Station Identification
 
@@ -2086,12 +2256,12 @@ Internet-Draft            IPv4 over Morse Code             December 2026
       T_id seconds while it has transmitted anything in that interval.
       T_id defaults to 540 seconds, deliberately below the 600-second
       regulatory limit, to leave margin for a deferral under
-      Section 4.11.
+      Section 4.12.
 
    *  A station MUST transmit an ID PDU at the end of a communication.
 
    *  Identification MUST NOT be subject to the duty-cycle deferral of
-      Section 4.11: if the duty-cycle budget is exhausted and
+      Section 4.12: if the duty-cycle budget is exhausted and
       identification is due, the station MUST identify and MUST then
       cease transmitting until budget is available.
 
@@ -2123,9 +2293,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
 
 
-
-
-Pesce                     Expires 19 June 2027                 [Page 38]
+Pesce                     Expires 19 June 2027                 [Page 41]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
@@ -2181,7 +2349,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 39]
+Pesce                     Expires 19 June 2027                 [Page 42]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
@@ -2202,7 +2370,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    [ITU-M1677].  The JS8 and JTTY bearers are implemented in publicly
    available source code [WSJTX].  An implementation of NDAS MUST be
    accompanied by a public specification of any locally provisioned
-   compression rules (Section 4.5) if those rules are used on the air,
+   compression rules (Section 4.6) if those rules are used on the air,
    since a rule set is part of the code's technical characteristics:
    without rule 12, a PDU bearing rule identifier 12 is not decodable by
    a third party.  Implementations SHOULD therefore prefer the three
@@ -2224,7 +2392,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
       MUST NOT add one for use in the amateur service.
 
    *  Compression is not encryption.  The header compression of
-      Section 4.5 reduces the size of a message without obscuring its
+      Section 4.6 reduces the size of a message without obscuring its
       meaning to anyone holding the publicly documented rule set, which
       is the long-standing interpretation applied to every compressed
       amateur data mode.  The same reasoning applies to forward error
@@ -2232,12 +2400,12 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
    *  Authentication is not encryption.  A message accompanied by a
       message authentication code is fully legible; the authenticator
-      establishes origin without obscuring content.  See Section 9.3.
+      establishes origin without obscuring content.  See Section 4.4.
 
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 40]
+Pesce                     Expires 19 June 2027                 [Page 43]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
@@ -2293,7 +2461,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 41]
+Pesce                     Expires 19 June 2027                 [Page 44]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
@@ -2349,7 +2517,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 42]
+Pesce                     Expires 19 June 2027                 [Page 45]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
@@ -2405,7 +2573,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 43]
+Pesce                     Expires 19 June 2027                 [Page 46]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
@@ -2413,42 +2581,13 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    *  A deployment that cannot tolerate disclosure must not use the
       amateur service.  See the last paragraph of Section 8.5.
 
-9.3.  Authentication and Integrity
+9.3.  Strength of the Authenticator
 
    The frame check sequence of Section 4.3 detects accidental corruption
    and provides no protection against a deliberate attacker, who can
-   recompute it.
-
-   An OPTIONAL authentication extension is defined for deployments that
-   need origin authentication.  When enabled on a link by configuration,
-   a four-octet authenticator is inserted between the payload and the
-   FCS, so that the FCS covers the authenticator.
-
-   That ordering determines the order of operations at the receiver,
-   which MUST be: verify the FCS over the header, payload and
-   authenticator together; then verify and strip the authenticator; then
-   parse the PDU.  Stripping the authenticator before checking the FCS
-   makes every authenticated PDU fail, because the FCS was computed with
-   the authenticator present.  The implementation of Appendix E made
-   exactly that mistake, and the requirement is stated here so that the
-   next one need not.
-
-   The authenticator is the leftmost 32 bits of HMAC-SHA-256 [RFC2104]
-   [RFC6234] computed with a pre-shared key over the concatenation of a
-   one-octet length and the sending station's call sign in uppercase US-
-   ASCII, the PDU header, the payload, and a 64-bit transmission counter
-   encoded most significant octet first.  Including the sender's call
-   sign binds the authenticator to its direction, so that a PDU recorded
-   from one station and replayed to it as though from its peer does not
-   verify.  The counter is not transmitted; each station maintains a
-   send counter and a highest-seen receive counter per link, and a
-   receiver attempts verification for counter values from its highest-
-   seen value plus one up to its highest-seen value plus a configured
-   window W, defaulting to 16.  A receiver MUST reject a PDU whose
-   authenticator does not verify within the window, and MUST advance its
-   highest-seen value to the counter that verified.
-
-   The honest assessment of this mechanism:
+   recompute it.  The OPTIONAL authenticator of Section 4.4 is the only
+   origin authentication NDAS offers.  The honest assessment of that
+   mechanism:
 
    *  Truncation to 32 bits, with the receiver trying W counter values,
       gives a forgery probability of about W * 2^-32 per attempt, 2^-28
@@ -2457,20 +2596,13 @@ Internet-Draft            IPv4 over Morse Code             December 2026
       link.  Truncation is to 32 bits because a wider authenticator
       costs 4.5 seconds per additional four octets.
 
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 44]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
    *  The implicit counter provides replay protection within the window
       at no airtime cost, but a station that loses counter state -- for
       example on a power failure without non-volatile storage -- will
-      desynchronize and must re-establish the link.  Counter state MUST
-      therefore be persisted.
+      desynchronize: its send counters restart below the values its
+      peers have seen, and its PDUs are rejected as replays until the
+      operators reset the counters at both ends.  That is why
+      Section 4.4 requires counter state to be persisted.
 
    *  A pre-shared key must be distributed out of band.  Airtime is not
       the obstacle to key agreement over the link: an X25519 public key
@@ -2487,6 +2619,20 @@ Internet-Draft            IPv4 over Morse Code             December 2026
       obscure meaning, and is therefore believed permissible under
       Section 8.5.  Operators should satisfy themselves of this under
       their own administration's rules.
+
+   *  An ABORT sent with LID 0 is not authenticated, so an attacker can
+      cancel a pending HELLO by forging one.  That is all it can do,
+      since its receipt never discards an established link, and an
+      attacker able to transmit can achieve the same by jamming the
+      HELLO-ACK.
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 47]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
 
    *  Where the application layer can authenticate, it SHOULD do so
       instead.  The link-layer mechanism exists because an NDAS link is
@@ -2513,22 +2659,13 @@ Internet-Draft            IPv4 over Morse Code             December 2026
       directions, so that it serves as a security control as well as a
       regulatory one;
 
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 45]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
    *  not run any service listening on the NDAS interface other than
       what the deployment requires;
 
    *  not place the NDAS interface in a routing domain that would allow
       received datagrams to be forwarded onward by default.
 
-   A gateway SHOULD enable the authentication extension of Section 9.3,
+   A gateway SHOULD enable the authentication extension of Section 4.4,
    since it is the only mechanism available that distinguishes the
    intended peer from any other transmitter.
 
@@ -2545,7 +2682,15 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    receipt of a MORE or LAST fragment for which no FIRST has been seen;
    it MUST discard such fragments.
 
-   An attacker can exhaust the duty-cycle budget of Section 4.11 by
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 48]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
+
+   An attacker can exhaust the duty-cycle budget of Section 4.12 by
    keeping the channel busy, causing the station to defer indefinitely.
    This is indistinguishable from legitimate channel occupancy and is
    not mitigable at this layer.  An implementation MUST report
@@ -2568,16 +2713,6 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    station under automatic control discloses all of this continuously
    and without the operator present.
 
-
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 46]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
    This is inherent to the service and cannot be mitigated at the
    protocol layer.  It is stated here so that it is not discovered
    later.  Implementations SHOULD make the disclosure explicit at
@@ -2587,7 +2722,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
 9.7.  Operator Control and Safety
 
-   The transmit-inhibit requirement of Section 4.11 and the remote-
+   The transmit-inhibit requirement of Section 4.12 and the remote-
    shutdown requirement of Section 8.3 are security requirements as well
    as regulatory ones: an automated station that cannot be stopped is a
    hazard to its operator's licence and, where significant transmitter
@@ -2603,6 +2738,14 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    registration procedure is Specification Required as defined in
    [RFC8126], with the additional requirement that the specification be
    publicly available without charge, so that registered values satisfy
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 49]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
+
    the public-documentation requirement discussed in Section 8.4.
 
    Guidance for the designated experts: the experts should check that
@@ -2618,21 +2761,9 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
    The following code point spaces are fixed by this document and no
    registry is requested for them: the ABORT reason codes
-   (Section 4.14), the BEACON capability bits (Table 5) and the ESCAPE
+   (Section 4.15), the BEACON capability bits (Table 5) and the ESCAPE
    extended types (Section 4.2.4).  Their unassigned values are reserved
    for future revisions of this specification.
-
-
-
-
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 47]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
 
 10.1.  NDAS PDU Types
 
@@ -2662,6 +2793,15 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    description, and a reference.  IANA is requested to create the
    registry with the following initial contents.
 
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 50]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
+
         +======+=======================+==========================+
         | Name | Description           | Reference                |
         +======+=======================+==========================+
@@ -2678,17 +2818,6 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    Profile identifiers are scoped to a mapping.  The MSE profile
    identifiers are registered as below; the companion documents state
    how the profile identifiers of their own mappings are managed.
-
-
-
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 48]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
 
 10.4.  NDAS MSE Profiles
 
@@ -2721,6 +2850,14 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    protocol defined by this specification at the time of posting of this
    Internet-Draft, and is based on a proposal described in [RFC7942].
    The description of implementations in this section is intended to
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 51]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
+
    assist the IETF in its decision processes in progressing drafts to
    RFCs.  Please note that the listing of any individual implementation
    here does not imply endorsement by the IETF.  Furthermore, no effort
@@ -2738,28 +2875,51 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    they see fit".
 
    Implementation  The Python reference implementation described in
+      Appendix E, written by the author.
+
+   Coverage  NDAS and all three mappings, as listed in Appendix E.  It
+      reflects this revision, including IPv4-only operation, compression
+      rules 1 to 3 with rule 3 stateless, the sender-bound authenticator
+      with keys and counters per peer call sign and the LID 0 rules of
+      Section 4.4, the LID bitmap negotiation of Section 4.7, the
+      T_reasm default of Section 4.11, and the ARQ profile of
+      Section 4.13 end to end: selective retransmission driven by ACK
+      bitmaps, randomized exponential backoff, abandonment after
+      N_retry, ACKs on completion, after LAST and on T_frag expiry, and
+      NAK accepted as a hint, tested in simulated time for a lossless
+      exchange, a lost middle fragment, a lost FIRST, a lost ACK and
+      abandonment, and in a loopback harness that loses whole
+      transmissions at random.  ARQ is enabled by configuration;
+      agreement through BEACON bit 13 and the 10 percent threshold are
+      left to the operator.  It reproduces the worked example of
+      Appendix D byte for byte.  It does not implement the LDPC modem
+      that the J-NATIVE profile of the JS8 mapping needs, and it does
+      not cease transmission on loss of a remote-control link.
+
+   Interoperability  No interoperability testing between independent
+      implementations has been performed; only one implementation
+      exists.
+
+   Experience  Writing the implementation found defects in earlier
+      revisions of this text, all since fixed -- the fragment-ordering
+      rule contradicted the resource-exhaustion rule, the original rule
+      3 could not compress a SYN, the authenticator's verification order
+      was unstated, the JTTY mapping needed an explicit pad count, and
+      the ARQ profile left unspecified the wait after the last
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 49]
+Pesce                     Expires 19 June 2027                 [Page 52]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
 
-      Appendix E, written by the author.
+      retransmission, the fate of a datagram whose ACK is lost, and the
+      LIDs an initiator must hold back while its HELLO is pending --
+      which suggests that a reader looking for more should start with
+      the interaction between optional features.
 
-   Coverage  NDAS and all three mappings, as listed in Appendix E.  The
-      implementation was written against the previous text of this
-      revision and does not yet reflect the following changes: it
-      implements the earlier rule 2 (IPv6 and UDP) and rule 4 (IPv6 and
-      ICMPv6 Echo) rather than the present rule 2 (IPv4 and ICMP Echo),
-      and still carries IPv6; it still offers MSE profile 3, without an
-      FCS; it omits the sender's call sign from the authenticator input;
-      it accepts the LID proposed in a HELLO without the override and
-      conflict handling of Section 4.6; and it uses a fixed T_reasm
-      default of 900 seconds.
-
-   Maturity  Prototype; see Section 6.1 and Section 12.
+   Maturity  Prototype; see Section 6.1.
 
    Licensing  BSD-3-Clause.
 
@@ -2771,68 +2931,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
    This section is to be removed before publishing as an RFC.
 
-   1.  Whether the three documents should be three documents.  An
-       alternative structure is one document for NDAS and one per
-       mapping, for four in total, which is cleaner but makes the Morse
-       document depend on an abstraction nobody can test alone.  The
-       present structure, in which the Morse document carries NDAS, is a
-       deliberate choice to keep each document independently
-       implementable and testable; it has the defect that an implementer
-       of the JTTY mapping must read the Morse document.
-
-   2.  The eight-fragment limit caps a datagram at eight times the PDU
-       size.  With the default 128-octet MTU and a Morse PDU, this is
-       not binding, but a JS8 frame carries eight octets after its one-
-       octet header, so eight single-frame fragments reach only 64
-       octets.  The JS8 document addresses this with a mapping-local
-       aggregation layer; it may be cleaner to widen SEQ in a long-
-       header variant instead.
-
-   3.  The authentication extension of Section 9.3 is specified in the
-       Security Considerations section, which is the wrong place for
-       normative protocol.  It should move to Section 4 as an explicit
-       header extension, probably under the ESCAPE type, in the next
-       revision.
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 50]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
-   4.  Compression rule 3, delta-coded TCP, should be replaced by a rule
-       for Bundle Protocol over UDP, which is what Section 7.2 actually
-       recommends carrying.  Implementing rule 3 surfaced one defect
-       already fixed -- the SYN case of Appendix C.3 was unimplementable
-       as originally written, because a delta cannot convey the initial
-       sequence number -- and the number of remaining conditions on the
-       rule suggests it will rarely match real traffic.  Keeping it in a
-       -00 draft is defensible; keeping it in a -01 would need a
-       measurement showing it matches something.
-
-   5.  No interoperability testing between independent implementations
-       has been performed.  Only one implementation exists.
-
-   6.  Writing that implementation found four defects in earlier
-       revisions of this text, all now fixed, and they are listed
-       because they suggest where else to look: the fragment-ordering
-       rule in Section 4.4 contradicted the resource-exhaustion rule in
-       Section 9.5; compression rule 3 was unimplementable for a SYN
-       segment (Appendix C.3); the authenticator's verification order
-       was unstated (Section 9.3); and the JTTY mapping needed an
-       explicit pad count that the symbol-count length inference of
-       Section 5.3 does not require here only because a Morse symbol is
-       narrower than an octet.  A reader looking for more defects should
-       start with the interaction between optional features.
-
-   7.  The ARQ profile is specified but has not been exercised by the
-       reference implementation beyond its ACK and NAK encodings.
-       Section 6.1 now argues that ARQ matters more on Morse than the
-       rest of this document assumes, so the recommendation in
-       Section 4.12 to leave it disabled may be wrong for this mapping
-       and right for the other two.
+   There are no open issues in this revision.
 
 Acknowledgements
 
@@ -2848,16 +2947,6 @@ References
 
 Normative References
 
-
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 51]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
    [ITU-M1677]
               International Telecommunication Union, "International
               Morse code", ITU-R Recommendation M.1677-1, October 2009,
@@ -2870,6 +2959,16 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    [RFC792]   Postel, J., "Internet Control Message Protocol", STD 5,
               RFC 792, DOI 10.17487/RFC0792, September 1981,
               <https://www.rfc-editor.org/info/rfc792>.
+
+
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 53]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
 
    [RFC2104]  Krawczyk, H., Bellare, M., and R. Canetti, "HMAC: Keyed-
               Hashing for Message Authentication", RFC 2104,
@@ -2901,18 +3000,11 @@ Internet-Draft            IPv4 over Morse Code             December 2026
               DOI 10.17487/RFC8724, April 2020,
               <https://www.rfc-editor.org/info/rfc8724>.
 
+   [RFC9293]  Eddy, W., Ed., "Transmission Control Protocol (TCP)",
+              STD 7, RFC 9293, DOI 10.17487/RFC9293, August 2022,
+              <https://www.rfc-editor.org/info/rfc9293>.
+
 Informative References
-
-
-
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 52]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
 
    [CFR97]    United States Federal Communications Commission, "Title 47
               CFR Part 97, Amateur Radio Service", 2026,
@@ -2924,6 +3016,15 @@ Internet-Draft            IPv4 over Morse Code             December 2026
               Communications, Report and Order, FCC 23-93", 13 November
               2023,
               <https://docs.fcc.gov/public/attachments/FCC-23-93A1.pdf>.
+
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 54]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
 
    [I-D.pesce-ndas-js8]
               Pesce, L., "Transmission of IPv4 Datagrams over the JS8
@@ -2961,15 +3062,6 @@ Internet-Draft            IPv4 over Morse Code             December 2026
               DOI 10.17487/RFC1149, April 1990,
               <https://www.rfc-editor.org/info/rfc1149>.
 
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 53]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
    [RFC1918]  Rekhter, Y., Moskowitz, B., Karrenberg, D., de Groot, G.,
               and E. Lear, "Address Allocation for Private Internets",
               BCP 5, RFC 1918, DOI 10.17487/RFC1918, February 1996,
@@ -2982,6 +3074,13 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    [RFC2606]  Eastlake 3rd, D. and A. Panitz, "Reserved Top Level DNS
               Names", BCP 32, RFC 2606, DOI 10.17487/RFC2606, June 1999,
               <https://www.rfc-editor.org/info/rfc2606>.
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 55]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
 
    [RFC2827]  Ferguson, P. and D. Senie, "Network Ingress Filtering:
               Defeating Denial of Service Attacks which employ IP Source
@@ -3016,16 +3115,6 @@ Internet-Draft            IPv4 over Morse Code             December 2026
               DOI 10.17487/RFC7122, March 2014,
               <https://www.rfc-editor.org/info/rfc7122>.
 
-
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 54]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
    [RFC7252]  Shelby, Z., Hartke, K., and C. Bormann, "The Constrained
               Application Protocol (CoAP)", RFC 7252,
               DOI 10.17487/RFC7252, June 2014,
@@ -3040,6 +3129,14 @@ Internet-Draft            IPv4 over Morse Code             December 2026
               (IPv6) Specification", STD 86, RFC 8200,
               DOI 10.17487/RFC8200, July 2017,
               <https://www.rfc-editor.org/info/rfc8200>.
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 56]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
 
    [RFC8949]  Bormann, C. and P. Hoffman, "Concise Binary Object
               Representation (CBOR)", STD 94, RFC 8949,
@@ -3077,7 +3174,22 @@ Appendix A.  Morse Symbol Costs
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 55]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 57]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
@@ -3133,7 +3245,7 @@ B.1.  Capacity
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 56]
+Pesce                     Expires 19 June 2027                 [Page 58]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
@@ -3189,7 +3301,7 @@ B.2.  The Varn Code Extension
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 57]
+Pesce                     Expires 19 June 2027                 [Page 59]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
@@ -3202,7 +3314,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 Appendix C.  Mandatory Compression Rules
 
    Each rule is a list of header fields in header order with the action
-   applied to each.  Actions are as defined in Section 4.5.  "Context"
+   applied to each.  Actions are as defined in Section 4.6.  "Context"
    values are provisioned out of band and are identical at both ends.  A
    compressor MUST NOT apply a rule unless every elide-fixed field
    matches its context value.
@@ -3245,7 +3357,7 @@ C.1.  Rule 1: IPv4 and UDP, Fully Elided
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 58]
+Pesce                     Expires 19 June 2027                 [Page 60]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
@@ -3301,7 +3413,7 @@ C.2.  Rule 2: IPv4 and ICMP Echo
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 59]
+Pesce                     Expires 19 June 2027                 [Page 61]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
@@ -3328,26 +3440,12 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    with any elide-fixed field not matching context MUST NOT be
    compressed with this rule.
 
-C.3.  Rule 3: IPv4 and TCP, Delta-Coded
+C.3.  Rule 3: IPv4 and TCP
 
    The IPv4 header is treated as in rule 1 with Protocol fixed at 6.
-   The TCP header is treated as follows.  This rule is stateful in one
-   narrow respect, and is the one exception to the statement in
-   Section 4.5 that no state is built from observed traffic: sequence
-   and acknowledgement numbers are sent with the send-delta(16) action,
-   as differences from the previous values in the same direction, which
-   both ends track.
-
-   A segment with the SYN flag set MUST NOT be compressed with this
-   rule, and MUST be sent in an uncompressed short-header PDU.  The
-   reason is that a delta cannot convey an absolute value: the initial
-   sequence number is chosen at random and is the baseline from which
-   every subsequent delta is measured, so a decompressor that has never
-   seen it cannot reconstruct any later segment.  Both ends therefore
-   take their baseline from the uncompressed SYN and SYN-ACK, which cost
-   40 octets each and occur once per connection.  If either end loses
-   the baseline it MUST stop using rule 3 and fall back to uncompressed
-   PDUs until the next SYN re-establishes it.
+   The TCP header [RFC9293] is treated as follows.  Like the other
+   rules, this one is stateless: every field is either elided against
+   the provisioned context or sent in full.
 
 
 
@@ -3357,7 +3455,21 @@ C.3.  Rule 3: IPv4 and TCP, Delta-Coded
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 60]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 62]
 
 Internet-Draft            IPv4 over Morse Code             December 2026
 
@@ -3369,9 +3481,9 @@ Internet-Draft            IPv4 over Morse Code             December 2026
          +------------------------+------+----------------------+
          | Destination Port       |   16 | elide-fixed, context |
          +------------------------+------+----------------------+
-         | Sequence Number        |   32 | send-delta(16)       |
+         | Sequence Number        |   32 | send-value           |
          +------------------------+------+----------------------+
-         | Acknowledgement Number |   32 | send-delta(16)       |
+         | Acknowledgement Number |   32 | send-value           |
          +------------------------+------+----------------------+
          | Data Offset            |    4 | elide-fixed, 5       |
          +------------------------+------+----------------------+
@@ -3379,7 +3491,7 @@ Internet-Draft            IPv4 over Morse Code             December 2026
          +------------------------+------+----------------------+
          | Flags                  |    8 | send-value           |
          +------------------------+------+----------------------+
-         | Window                 |   16 | elide-fixed, context |
+         | Window                 |   16 | send-value           |
          +------------------------+------+----------------------+
          | Checksum               |   16 | elide-computed       |
          +------------------------+------+----------------------+
@@ -3388,35 +3500,20 @@ Internet-Draft            IPv4 over Morse Code             December 2026
 
                     Table 17: Rule 3 TCP field actions
 
-   Residue: 40 bits, five octets, in the order sequence delta,
-   acknowledgement delta, flags.  A delta that does not fit in 16 bits
-   disqualifies the packet, as does a non-zero urgent pointer, a window
-   differing from context, or any TCP option, including the timestamp
-   and selective acknowledgement options; given that Section 7.1
-   requires timestamps to be disabled, the last is consistent.  For a
-   segment that qualifies, forty octets become five, saving 39 seconds
+   Residue: 88 bits, eleven octets, in the order sequence number,
+   acknowledgement number, flags, window, followed by the TCP payload.
+   Any TCP option, including the timestamp and selective acknowledgement
+   options, disqualifies the segment, since the Data Offset is fixed at
+   5; so does a non-zero urgent pointer.  A SYN segment is not excluded
+   as such, but most stacks send a Maximum Segment Size option on every
+   SYN and SYN-ACK, so in practice those two go uncompressed and the
+   rule compresses the rest of the connection.  For a segment that
+   qualifies, forty octets become eleven, saving 29 octets, 32.6 seconds
    at 7.11 bit/s.
 
-   The number of conditions in the preceding paragraph is itself the
-   argument against this rule.  In the reference implementation, rule 3
-   matched only segments of an idealized connection with a fixed window
-   and no options, which is not what a real TCP stack emits; and
-   Section 7.1 has already concluded that TCP should not be carried over
-   this link at all.  The author's view, recorded in Section 12, is that
-   this rule should be replaced by one for Bundle Protocol over UDP,
-   which is what Section 7.2 actually recommends carrying.
-
-
-
-
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 61]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
+   Because no field is coded against an earlier segment, compressing a
+   segment costs no state, and a lost segment cannot desynchronize the
+   decompressor.
 
 Appendix D.  Worked Example
 
@@ -3425,6 +3522,13 @@ Appendix D.  Worked Example
    provisioned with source 192.0.2.1, destination 192.0.2.2, both UDP
    ports 5000, and a time to live of 64.  Profile 1 (M-OPT16) at 20
    words per minute.
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 63]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
 
    The application sends the fifteen octets QRU QTH FN42 73 over UDP,
    which the host presents to the interface as a 43-octet IPv4 datagram:
@@ -3462,24 +3566,25 @@ Appendix D.  Worked Example
 
       <CT>1RFEISISTSSTESISNNMTENDNGANATTEAHAAUHKS<AR>
 
-
-
-
-
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 62]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
    152 bits is a whole number of symbols at four bits each, so there is
    no padding in this example.  The transmission occupies 350 dot units:
    296 u for the 38 symbols, an average of 7.8 u against the 9.375 u
    mean of the alphabet, plus 54 u of framing, which is 15.4 percent for
    a PDU this short.  At 20 words per minute, where one dot unit is 60
    ms, that is *21.0 seconds*.
+
+
+
+
+
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 64]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
 
    The receiver counts 38 payload symbols, takes 38 * 4 / 8 = 19 octets
    with no padding bits remaining, verifies the frame check sequence,
@@ -3491,49 +3596,51 @@ Internet-Draft            IPv4 over Morse Code             December 2026
    For comparison, the same datagram sent uncompressed is a 46-octet
    PDU, 92 symbols, 696 u, and *41.8 seconds*. Rule 1 saves 20.8
    seconds, 50 percent, on a single short datagram.  That is the whole
-   argument for Section 4.5 in one number.
+   argument for Section 4.6 in one number.
 
 D.1.  Link Establishment
 
    The exchange that precedes the datagram above, if the link was not
-   configured statically.  QA1ABC proposes LID 1, an MTU of 128 octets
-   and profile 1:
+   configured statically.  QA1ABC, which has no other link, offers LIDs
+   1 to 3, an MTU of 128 octets and profile 1:
 
-      payload  16 51 41 31 41 42 43 00 80
+      payload  76 51 41 31 41 42 43 00 80
                |  \_______________/ \___/
                |      "QA1ABC"      MTU = 128
-               PROPLID = 1, CALLLEN = 6
+               PROPLID = 0b0111 (LIDs 1, 2, 3), CALLLEN = 6
 
-      wire     89 01 16 51 41 31 41 42 43 00 80 2f ff
+      wire     88 01 76 51 41 31 41 42 43 00 80 0f 93
                \___/                             \___/
                long header, TYPE 2 HELLO,          FCS
-               LID 1, PARAM 1 (profile 1)
+               LID 0, PARAM 1 (profile 1)
 
-      MSE      <CT>1MREIIDSINIAININTNAEEMETKKK<AR>
-               26 symbols, 250 u, 15.0 s at 20 WPM
+      MSE      <CT>1MMEIHDSINIAININTNAEEMEEKRA<AR>
+               26 symbols, 246 u, 14.8 s at 20 WPM
 
-   QB2DEF is not using LID 1, so it answers with HELLO-ACK confirming
-   LID 1 for the link in both directions:
+   QB2DEF is not using LID 1, the lowest offered, so it answers with
+   HELLO-ACK choosing LID 1 for the link in both directions:
 
       wire     8d 01 16 51 42 32 44 45 46 00 80 f1 50
       MSE      <CT>1MFEIIDSINTATNNNSNDEEMEKISE<AR>
                26 symbols, 246 u, 14.8 s at 20 WPM
 
-   The exchange costs 29.8 seconds of airtime plus two turnarounds,
-   which is why Section 4.6 says a pre-arranged point-to-point link
+   The exchange costs 29.5 seconds of airtime plus two turnarounds,
+   which is why Section 4.7 says a pre-arranged point-to-point link
    SHOULD be configured statically and skip it entirely.  On a link
-
-
-
-Pesce                     Expires 19 June 2027                 [Page 63]
-
-Internet-Draft            IPv4 over Morse Code             December 2026
-
-
    whose first datagram takes 21.0 seconds, spending more than that on
    establishing the link is a poor trade, and the information exchanged
    -- two call signs, an MTU and a profile identifier -- is exactly what
    an operator can agree in advance by any other means.
+
+
+
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 65]
+
+Internet-Draft            IPv4 over Morse Code             December 2026
+
 
 Appendix E.  Reference Implementation
 
@@ -3545,7 +3652,9 @@ Appendix E.  Reference Implementation
 
    *  the NDAS sublayer: framing, the frame check sequences of
       Section 4.3, fragmentation and reassembly, the compression rules
-      of Appendix C, link state, channel access and identification;
+      of Appendix C, link state, channel access, identification, the
+      authentication extension of Section 4.4 and the ARQ profile of
+      Section 4.13;
 
    *  a Morse modulator producing either a keyed-carrier schedule for a
       transmitter keyed over a control line or General-Purpose Input/
@@ -3581,4 +3690,7 @@ Author's Address
 
 
 
-Pesce                     Expires 19 June 2027                 [Page 64]
+
+
+
+Pesce                     Expires 19 June 2027                 [Page 66]

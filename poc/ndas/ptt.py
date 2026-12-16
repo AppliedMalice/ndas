@@ -1,6 +1,6 @@
 """Push-to-talk and keying back ends.
 
-draft-pesce-ndas-morse-00 Section 5.4 and Appendix E.
+draft-pesce-ndas-morse-00, "Keying" and "Reference Implementation".
 
 Four back ends cover the hardware in the proof of concept:
 
@@ -15,8 +15,8 @@ Four back ends cover the hardware in the proof of concept:
   null       Logs only.  The default, so that nothing transmits by accident.
 
 Every back end implements the same two-method interface and the same safety
-rule from Section 4.11: :meth:`Ptt.inhibit` stops transmission immediately and
-cannot be overridden except by :meth:`release`.
+rule from "Channel Access": :meth:`Ptt.inhibit` stops transmission
+immediately and cannot be overridden except by :meth:`release`.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ class PttError(OSError):
 
 
 class Ptt:
-    """Base class.  Enforces the transmit inhibit of Section 5.9."""
+    """Base class.  Enforces the transmit inhibit of "Channel Access"."""
 
     name = "null"
 
@@ -56,10 +56,11 @@ class Ptt:
     def key(self, on: bool) -> None:
         """Assert or release push-to-talk.
 
-        A keying request while inhibited is refused, not queued: Section 4.11
-        requires the station to cease transmitting within one character of the
-        inhibit being asserted, and an implementation that resumed on its own
-        afterwards would violate the operator's control of the station.
+        A keying request while inhibited is refused, not queued: "Channel
+        Access" requires the station to cease transmitting within one
+        character of the inhibit being asserted, and an implementation that
+        resumed on its own afterwards would violate the operator's control of
+        the station.
         """
         if on and self._inhibited:
             raise PttError("transmit is inhibited by the operator")

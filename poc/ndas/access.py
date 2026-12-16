@@ -1,6 +1,6 @@
 """Channel access, duty cycle, and station identification.
 
-draft-pesce-ndas-morse-00 Section 4.11 and 9.2.
+draft-pesce-ndas-morse-00, "Channel Access" and "Station Identification".
 
 These are the rules that make an NDAS station a tolerable occupant of a shared
 sub-band and a lawful one.  They are implemented as hard gates rather than
@@ -19,13 +19,13 @@ from typing import Callable, List, Optional, Tuple
 
 log = logging.getLogger("ndas.access")
 
-#: Section 4.11 defaults.
+#: "Channel Access" defaults.
 T_LBT_DEFAULT = 5.0            # listen-before-transmit, seconds
 T_LBT_SUPERVISED = 2.0         # when both stations are human-supervised
 MAX_DEFERRALS = 8
 DUTY_WINDOW = 600.0            # seconds
 DUTY_DEFAULT_PERCENT = 50.0
-#: Section 8.2: below the 600 s regulatory limit, to leave deferral margin.
+#: "Timers": T_id, below the 600 s regulatory limit, to leave deferral margin.
 T_ID_DEFAULT = 540.0
 
 
@@ -46,7 +46,8 @@ class Transmission:
 class DutyCycle:
     """A sliding-window transmit-time budget.
 
-    Section 4.11: transmit for no more than D percent of any 600-second window.
+    "Channel Access": transmit for no more than D percent of any 600-second
+    window.
     """
 
     def __init__(self, percent: float = DUTY_DEFAULT_PERCENT,
@@ -115,9 +116,10 @@ class ChannelAccess:
         """Block until it is permissible to transmit for *seconds*.
 
         Raises DutyExhausted or ChannelBusy rather than transmitting anyway.
-        Identification bypasses the duty-cycle check, as Section 8.2 requires,
-        but not the listen-before-transmit check: transmitting on top of
-        someone else is not made acceptable by being an identification.
+        Identification bypasses the duty-cycle check, as "Station
+        Identification" requires, but not the listen-before-transmit check:
+        transmitting on top of someone else is not made acceptable by being
+        an identification.
         """
         if not is_identification and not self.duty.permits(seconds):
             self.stats["duty_blocks"] += 1
@@ -126,7 +128,7 @@ class ChannelAccess:
                 f"budget left in the {self.duty.window:.0f} s window "
                 f"({self.duty.used_percent():.0f}% used)")
 
-        # Section 4.11: stay in receive after transmitting so the peer can reply.
+        # Turnaround discipline: stay in receive so the peer can reply.
         if self._last_tx_end is not None:
             quiet_until = self._last_tx_end + self.t_turn + 2.0
             gap = quiet_until - self._clock()
@@ -173,7 +175,7 @@ class ChannelAccess:
 
 
 class Identifier:
-    """The station identification scheduler of Section 9.2.
+    """The scheduler for "Station Identification".
 
     Tracks whether identification is due, which is a function of having
     transmitted at all in the interval, not of elapsed time alone: a station
@@ -184,11 +186,11 @@ class Identifier:
                  clock: Callable[[], float] = time.monotonic) -> None:
         cs = callsign.strip().upper()
         if not cs:
-            raise ValueError("Section 8.1: a call sign MUST be configured "
+            raise ValueError("Authorization: a call sign MUST be configured "
                              "before the station will transmit")
         if cs in ("N0CALL", "NOCALL", "XXXXX", "MYCALL", "EXAMPLE"):
             raise ValueError(
-                f"Section 8.1: {cs} is an example call sign and MUST NOT be "
+                f"Authorization: {cs} is an example call sign and MUST NOT be "
                 f"transmitted; configure the operator's own call sign")
         self.callsign = cs
         self.t_id = t_id
@@ -218,6 +220,6 @@ class Identifier:
         return max(0.0, self.t_id - (self._clock() - self._last_id))
 
     def end_of_communication(self) -> bool:
-        """Section 8.2 also requires identification at the end of a
+        """"Station Identification" also requires identification at the end of a
         communication, regardless of the timer."""
         return self._tx_since_id

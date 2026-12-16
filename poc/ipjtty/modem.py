@@ -1,6 +1,7 @@
 """JTTY 4-GFSK modulator and demodulator.
 
-draft-pesce-ndas-jtty-00 Section 3.1 and Appendix B.
+draft-pesce-ndas-jtty-00, "Waveform and Frame" and the appendix "Reference
+Implementation Notes".
 
 The modulator follows the frequency-pulse superposition that WSJT-X uses for
 FT8 and FST4 and that JTTY reuses with BT = 2.0 and modulation index h = 1:
@@ -39,6 +40,19 @@ BT = 2.0                      # Gaussian bandwidth-time product
 HMOD = 1.0                    # modulation index: tone spacing == baud
 NTONES = 4
 RAMP_DIVISOR = 8              # envelope ramp is nsps/8 samples
+
+#: Sync symbols that must match for a hypothesis to count as a detected
+#: synchronization vector at all: more than six of thirteen, upstream's
+#: channel-0 gate.
+SYNC_GATE = 7
+#: The sync score (mean on-tone energy over mean off-tone energy) a hypothesis
+#: must also reach before a free search, one not looking at the position where
+#: a transmission's next frame is due, treats it as a frame.  On noise alone
+#: about one time step in twelve passes SYNC_GATE by chance, which would make
+#: the missing-frame rules of "Frame Contiguity" fire constantly; a score of 3
+#: was not reached once in five frame periods of noise, and is the median score
+#: of a frame at -12 dB, about where frames stop decoding anyway.
+ACQUIRE_SCORE = 3.0
 
 
 @dataclass(frozen=True)
@@ -116,8 +130,10 @@ def modulate(tones: Sequence[int], f0: float = 1500.0,
         dphi_peak * pulse[0:2 * nsps] * tones[-1]
 
     # Add the carrier and integrate to phase, reading past the leading dummy.
+    # The phase of sample k is the sum of the increments before it, so the
+    # first sample has phase 0, as in WSJT-X's gen_jttywave.
     dphi += 2.0 * math.pi * f0 / p.fs
-    phi = np.cumsum(dphi[nsps:nsps + nsym * nsps])
+    phi = np.concatenate(([0.0], np.cumsum(dphi[nsps:nsps + nsym * nsps - 1])))
 
     wave = (np.exp(1j * phi) if complex_out else np.sin(phi)) * amplitude
 
@@ -195,7 +211,8 @@ def find_frame(x: np.ndarray, f0_centre: float = 1500.0,
                p: Params = Params(),
                search_samples: Optional[int] = None,
                earliest: bool = False,
-               min_nsync: int = 7) -> Optional[Detection]:
+               min_nsync: int = SYNC_GATE,
+               min_score: float = 0.0) -> Optional[Detection]:
     """Search for a frame's sync vector over frequency and time offset.
 
     *f_step* defaults to one twentieth of the tone spacing at 31.25 baud.
@@ -209,6 +226,9 @@ def find_frame(x: np.ndarray, f0_centre: float = 1500.0,
     first.  A caller that intends to step through a contiguous transmission
     frame by frame MUST use ``earliest``, or it will lock onto a later frame
     and mis-slice everything.
+
+    *min_score* additionally requires the sync score to reach that value
+    before ``earliest`` accepts a hypothesis; see :data:`ACQUIRE_SCORE`.
     """
     nsps = p.nsps
     if t_step is None:
@@ -230,22 +250,52 @@ def find_frame(x: np.ndarray, f0_centre: float = 1500.0,
                 local = Detection(start, float(f0), score, nsync)
         if local is None:
             continue
-        if earliest and local.nsync >= min_nsync:
+        if earliest and local.nsync >= min_nsync and local.score >= min_score:
             return local
         if best is None or local.score > best.score:
             best = local
     return best
+
+
+def peak_up(x: np.ndarray, det: Detection, p: Params = Params(),
+            span: Optional[int] = None, f_tol: float = 3.125,
+            f_step: float = 0.78125, t_step: Optional[int] = None
+            ) -> Detection:
+    """Refine a detection to the best-scoring hypothesis near it.
+
+    The earliest hypothesis that passes the gate is usually a few time steps
+    BEFORE the true frame start, where the first sync symbols only partly
+    overlap.  Searching forward from it over *span* samples (default one
+    symbol) and *f_tol* Hz either side finds the true alignment without any
+    risk of moving to the next frame, which is a whole frame period away.
+    """
+    nsps = p.nsps
+    if span is None:
+        span = nsps
+    if t_step is None:
+        t_step = max(1, nsps // 32)
+    last = min(det.start + span, len(x) - p.frame_samples)
+    best = det
+    freqs = np.arange(det.f0 - f_tol, det.f0 + f_tol + 1e-9, f_step)
+    for start in range(det.start, last + 1, t_step):
+        for f0 in freqs:
+            score, nsync = sync_score(x, start, float(f0), p)
+            if score > best.score:
+                best = Detection(start, float(f0), score, nsync)
+    return best
+
+
 def demodulate(x: np.ndarray, det: Optional[Detection] = None,
                p: Params = Params(), **find_kw) -> Optional[List[int]]:
     """Recover the 34 payload bits from a waveform, or None.
 
-    Section 5.2 of the JTTY document: the gate on nsync is what keeps the
-    decoder from spending its CRC trials on noise.  Six of thirteen is
-    upstream's channel-0 threshold.
+    The gate on nsync is what keeps the decoder from spending its CRC trials
+    on noise.  Requiring more than six of thirteen is upstream's channel-0
+    threshold (:data:`SYNC_GATE`).
     """
     if det is None:
         det = find_frame(x, p=p, **find_kw)
-    if det is None or det.nsync <= 6:
+    if det is None or det.nsync < SYNC_GATE:
         return None
     e = tone_energies(x, det.start + len(SYNC) * p.nsps, det.f0,
                       DATA_SYMBOLS, p)

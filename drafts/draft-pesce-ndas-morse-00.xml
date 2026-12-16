@@ -145,6 +145,12 @@
         implementations of any mapping MUST implement NDAS as specified in
         <xref target="ndas"/>.</t>
 
+        <t>NDAS is specified here rather than in a fourth document of its
+        own because an adaptation sublayer cannot be tested without a bearer,
+        and Morse is the bearer every implementer can test against: it needs
+        no particular software at the far end. The cost is that an
+        implementer of the JS8 or JTTY mapping must read this document.</t>
+
       </section>
 
       <section anchor="scope"><name>Scope and Non-Goals</name>
@@ -709,6 +715,76 @@
 
       </section>
 
+      <section anchor="sec-auth"><name>Authentication</name>
+
+        <t>An OPTIONAL authentication extension is defined for deployments
+        that need origin authentication; its strength and limits are assessed
+        in <xref target="sec-auth-assess"/>. It is enabled on a link by
+        configuration at both stations, and nothing in the PDU signals its
+        presence. When it is enabled, a four-octet authenticator is inserted
+        between the payload and the FCS, so that the FCS covers the
+        authenticator.</t>
+
+        <t>That ordering determines the order of operations at the receiver,
+        which MUST be: verify the FCS over the header, payload and
+        authenticator together; then verify and strip the authenticator; then
+        parse the PDU. Stripping the authenticator before checking the FCS
+        makes every authenticated PDU fail, because the FCS was computed with
+        the authenticator present. The implementation of
+        <xref target="app-impl"/> made exactly that mistake, and the
+        requirement is stated here so that the next one need not.</t>
+
+        <t>The authenticator is the leftmost 32 bits of HMAC-SHA-256
+        <xref target="RFC2104"/> <xref target="RFC6234"/>
+        computed with a pre-shared key over the concatenation of a one-octet
+        length and the sending station's call sign in uppercase US-ASCII, the
+        PDU header, the payload, and a 64-bit transmission counter encoded most
+        significant octet first. Including the sender's call sign binds the
+        authenticator to its direction, so that a PDU recorded from one station
+        and replayed to it as though from its peer does not verify. The counter
+        is not transmitted. A receiver attempts verification for counter
+        values from its highest-seen value plus one up to its highest-seen
+        value plus a configured window W, defaulting to 16. A receiver MUST
+        reject a PDU whose authenticator does not verify within the window,
+        and MUST advance its highest-seen value to the counter that
+        verified.</t>
+
+        <t>Keys and counters are held per peer call sign, not per LID, so
+        that they survive the replacement of a link and apply before a link
+        exists. For each peer a station holds the key it shares with that
+        peer, a send counter for the PDUs it sends to that peer, and a
+        highest-seen counter for the PDUs it receives from that peer; a
+        deployment may use one key for every pair of stations or one per pair.
+        Counter state MUST be persisted across restarts and power failures.
+        Which peer's state applies to a PDU is determined as follows.</t>
+
+        <ul spacing="normal">
+          <li>A PDU on LID 1 to 3, other than HELLO and HELLO-ACK, uses the
+          state of the peer bound to that LID, and the sender's call sign in
+          the MAC input is that of the station that sent it.</li>
+          <li>HELLO and HELLO-ACK, whatever LID their header carries, and
+          BEACON and ID on LID 0, use the call sign carried in the PDU's own
+          payload as the sender's call sign in the MAC input, and the receiver
+          uses the key and counters it holds for that call sign. The sender
+          of a HELLO or HELLO-ACK uses the key and send counter it holds for
+          the station the PDU is addressed to.</li>
+          <li>BEACON and ID on LID 0 are addressed to no peer. The sender
+          computes them with a key it designates for broadcasts and a
+          broadcast send counter of its own. A receiver verifies them with
+          the key it holds for the sender's call sign, against a broadcast
+          highest-seen counter that it holds for that call sign separately
+          from the counter of that peer's other PDUs; so only the stations
+          given the sender's broadcast key can verify them.</li>
+          <li>A MAP names no sender. When authentication is configured, a
+          station MUST NOT send MAP on LID 0, MUST NOT accept MAP on LID 0,
+          and sends it on an established link instead.</li>
+          <li>An ABORT on LID 0 carries no authenticator. It can only cancel
+          a pending HELLO (<xref target="link-setup"/>), and a receiver
+          processes it without verification.</li>
+        </ul>
+
+      </section>
+
       <section anchor="frag"><name>Fragmentation and Reassembly</name>
 
         <t>A datagram that does not fit in one PDU is divided into fragments.
@@ -775,14 +851,11 @@
         <t>NDAS uses a static-context scheme in the manner of
         <xref target="RFC8724"/>: both ends hold an identical, out-of-band
         provisioned set of rules, each rule describing a header pattern and
-        which fields are elided. Nothing is negotiated on the air and, with one
-        exception, no state is built from observed traffic, so a rule remains
-        usable after an outage of arbitrary length. The exception is rule 3
-        (<xref target="rule3"/>), whose send-delta fields are coded against the
-        previous segment of the flow. It is confined to that rule, and a
-        station that has lost that state stops using rule 3 until the next SYN
-        segment re-establishes it. This is a better fit than
-        the differential compression of <xref target="RFC1144"/>, which depends
+        which fields are elided. Nothing is negotiated on the air and no state
+        is built from observed traffic, so a rule remains usable after an
+        outage of arbitrary length and the loss of one packet never affects
+        the decompression of another. This is a better fit than the
+        differential compression of <xref target="RFC1144"/>, which depends
         on the decompressor having seen the previous packet of the flow and
         resynchronizes by falling back to an uncompressed header -- at these
         rates, an expensive event.</t>
@@ -800,9 +873,8 @@
         discarded.</t>
 
         <t>Compression proceeds field by field. For each field the rule
-        specifies one of five actions. The first four are a subset of those in
-        <xref target="RFC8724"/> Section 7.4; the fifth is used only by rule
-        3:</t>
+        specifies one of four actions, a subset of those in
+        <xref target="RFC8724"/> Section 7.4:</t>
 
         <dl newline="false" spacing="normal">
           <dt>elide-fixed</dt>
@@ -817,16 +889,6 @@
           <dt>send-lsb(k)</dt>
           <dd>The low-order k bits of the field are transmitted; the
           decompressor takes the remaining high-order bits from the rule.</dd>
-          <dt>send-delta(k)</dt>
-          <dd>The difference, modulo 2^32, between the field's value and the
-          value of the same field in the previous segment of the same flow in
-          the same direction is transmitted as a k-bit unsigned integer. The
-          decompressor adds it, modulo 2^32, to the value it holds for that
-          field and then holds the result. A compressor MUST NOT apply the
-          rule to a packet whose difference does not fit in k bits, or when it
-          holds no previous value. The previous value is taken from the most
-          recent segment of the flow in that direction, whether that segment
-          was sent compressed or uncompressed.</dd>
         </dl>
 
         <t>Transmitted residues are concatenated with no padding between them,
@@ -846,7 +908,7 @@
           <tbody>
             <tr><td align="right">1</td><td>IPv4 + UDP, both endpoints and ports in context</td><td align="right">28</td><td align="right">0</td></tr>
             <tr><td align="right">2</td><td>IPv4 + ICMP Echo, endpoints in context</td><td align="right">28</td><td align="right">5</td></tr>
-            <tr><td align="right">3</td><td>IPv4 + TCP, five-tuple in context, delta-coded sequence numbers; not for SYN segments</td><td align="right">40</td><td align="right">5</td></tr>
+            <tr><td align="right">3</td><td>IPv4 + TCP, five-tuple in context, no options</td><td align="right">40</td><td align="right">11</td></tr>
           </tbody>
         </table>
 
@@ -879,17 +941,32 @@
         ID and MAP types, and a HELLO-ACK or ABORT answering a HELLO, may use
         it. A link uses one LID, from 1 through 3, in both directions. Because
         data PDUs carry no addresses, a LID MUST identify at most one peer at
-        each of the two stations, and it is agreed as follows. The station
-        sending HELLO proposes in PROPLID a LID that it is not using for any
-        other link. The responder confirms it by returning the same value in
-        PROPLID of its HELLO-ACK if the responder is not using that LID for a
-        link to another station, and otherwise overrides it by returning a LID
-        it is not using. If the responder has no LID free, it MUST answer with
-        ABORT, reason 4 (LID conflict). If the LID returned in a HELLO-ACK is
-        one the initiator is using for a link to another station, the
-        initiator MUST send ABORT, reason 4, and MAY retry with a fresh HELLO.
-        Once the HELLO-ACK is accepted, both stations use the agreed LID in
-        every PDU of the link.</t>
+        each of the two stations, and it is agreed as follows.</t>
+
+        <ul spacing="normal">
+          <li>The station sending HELLO, the initiator, sends it with LID 0
+          and sets in PROPLID the bitmap of the LIDs it can use for the link:
+          those it is not using for a link to another station. A LID it is
+          using for a link to the same peer counts as usable, because the
+          HELLO replaces that link. Until the HELLO is answered, aborted or
+          abandoned, the initiator MUST NOT offer or assign any LID in that
+          bitmap for a link with another station.</li>
+          <li>The responder chooses a LID that is set in the bitmap and that
+          it is not using for a link to another station (a LID it is using
+          for a link to this same peer counts as free), SHOULD choose the
+          lowest such LID, and returns it as a value in PROPLID of its
+          HELLO-ACK, whose header SHOULD carry the same LID. If no offered LID
+          qualifies, it MUST answer with ABORT, reason 4 (LID conflict).</li>
+          <li>The initiator MUST discard a HELLO-ACK whose PROPLID is not a
+          LID its HELLO offered. Otherwise it accepts the HELLO-ACK, and both
+          stations use the agreed LID in every PDU of the link.</li>
+        </ul>
+
+        <t>An ABORT answering a HELLO MUST be sent with LID 0. Its receipt
+        discards only the receiver's pending HELLO and never an established
+        link. Since the initiator offered only LIDs it can use, the LID the
+        responder returns cannot conflict with another of the initiator's
+        links, and the initiator never needs to refuse it.</t>
 
         <t>HELLO and HELLO-ACK payloads are:</t>
 
@@ -902,11 +979,13 @@
 
         <dl newline="false" spacing="normal">
           <dt>PROPLID</dt>
-          <dd>In HELLO, the LID the sender proposes for this link. In
-          HELLO-ACK, the LID the responder confirms or substitutes, which both
-          stations then use. A receiver takes the LID of the link from
-          PROPLID, not from the header of the HELLO or HELLO-ACK, which MAY
-          carry LID 0.</dd>
+          <dd>In HELLO, a bitmap of the LIDs the initiator can use for this
+          link: bit weight 0b0001 is LID 1, 0b0010 LID 2 and 0b0100 LID 3; at
+          least one MUST be set, and bit weight 0b1000 MUST be 0. In
+          HELLO-ACK, the value, 1 to 3, of the LID the responder chose, which
+          both stations then use. A receiver takes the LID of the link from
+          PROPLID, never from the header of the HELLO or HELLO-ACK, and
+          discards a HELLO whose PROPLID violates these rules.</dd>
           <dt>CALLLEN</dt>
           <dd>Length in octets of the sender's call sign, 1 to 15.</dd>
           <dt>call sign</dt>
@@ -1057,10 +1136,10 @@
           <tbody>
             <tr><td>T_ack</td><td>max(30 s, 2 * T_pdu + 2 * T_turn)</td>
                 <td>Wait for ACK before retransmitting (ARQ only).</td></tr>
-            <tr><td>T_retry</td><td>T_ack, then 2 * T_ack, then 4 * T_ack</td>
-                <td>Binary exponential retransmission backoff.</td></tr>
+            <tr><td>T_retry</td><td>2^k * T_ack after the k-th retransmission</td>
+                <td>Binary exponential retransmission backoff (ARQ only).</td></tr>
             <tr><td>N_retry</td><td>3</td>
-                <td>Retransmissions before the datagram is abandoned.</td></tr>
+                <td>Retransmission rounds before the datagram is abandoned (ARQ only).</td></tr>
             <tr><td>T_frag</td><td>max(120 s, 4 * T_pdu)</td>
                 <td>Maximum gap between fragments of one datagram.</td></tr>
             <tr><td>T_reasm</td><td>max(900 s, 24 * T_pdu), T_pdu being the airtime of the largest fragment</td>
@@ -1080,11 +1159,21 @@
         fragments, can complete within it at the default 50 percent duty cycle
         of <xref target="access"/> with half as much again in margin: eight
         fragments at that duty cycle occupy at least 16 * T_pdu of elapsed
-        time. At the default MTU the 900-second floor governs; a datagram of
-        128 octets sent as eight fragments needs about seven minutes at 20 WPM
-        in M-OPT16.</t>
+        time. The 900-second floor governs while 24 * T_pdu is below 900
+        seconds, that is while T_pdu is below 37.5 seconds, which at 20 WPM in
+        M-OPT16, framing included, is a PDU of at most 30 octets: a fragment
+        payload of 27 octets in a short-header PDU. A datagram of 128 octets
+        sent as eight 16-octet fragments is eight 19-octet PDUs of 24.6
+        seconds each; it needs at least 6.6 minutes at the default duty
+        cycle, and T_reasm is the 900-second floor. A datagram of 576 octets,
+        the largest MTU permitted without an explicit override
+        (<xref target="mtu"/>), sent as eight 72-octet fragments is eight
+        75-octet PDUs of 87.6 seconds each; it needs at least 23.4 minutes,
+        and the 24 * T_pdu term governs, giving a T_reasm of 35 minutes.</t>
 
-        <t>T_retry MUST be randomized by multiplying it by a factor drawn
+        <t>The wait after the original transmission of a datagram is T_ack,
+        and the wait after its k-th retransmission is T_retry, 2^k * T_ack.
+        Every such wait MUST be randomized by multiplying it by a factor drawn
         uniformly from the interval [1.0, 1.5]. Fading on an HF path is
         correlated over seconds to tens of seconds, so deterministic
         retransmission tends to place every attempt inside the same fade.</t>
@@ -1153,24 +1242,52 @@
 
         <t>A NAK PDU requests retransmission and carries the same one-octet
         bitmap with the sense inverted: a set bit requests fragment i. A NAK is
-        a hint; an implementation MAY omit NAK entirely and rely on T_ack
-        expiry.</t>
+        a hint; it acknowledges nothing, and an implementation MAY omit NAK
+        entirely and rely on ACK and on T_ack expiry.</t>
 
-        <t>A receiver with ARQ enabled MUST send an ACK after the LAST or CLAST
-        fragment of a datagram, and MUST send an ACK on T_frag expiry reporting
-        what it has. A sender retransmits only the fragments not acknowledged.
-        After N_retry retransmissions of the same fragment set, the sender
-        abandons the datagram and discards it; it MUST NOT signal this to the
-        upper layer other than by not delivering the datagram, since IP is
-        permitted to lose packets.</t>
+        <t>A receiver with ARQ enabled MUST send an ACK when it completes a
+        datagram, MUST send an ACK after the LAST or CLAST fragment of a
+        datagram reporting what it has (one ACK serves both when the LAST
+        completes the datagram), and MUST send an ACK on T_frag expiry
+        reporting what it has, once for each gap. A LAST or CLAST fragment for
+        which no FIRST or CFIRST was received draws no ACK, since the receiver
+        holds no state for it (<xref target="frag"/>); the sender recovers on
+        T_ack expiry.</t>
+
+        <t>With ARQ enabled, a datagram is in flight from its first
+        transmission until it is completely acknowledged or abandoned, and a
+        sender holds later datagrams for the same link until then. On an ACK
+        that leaves fragments unacknowledged, the sender retransmits those
+        fragments, and only those, at once; on a NAK it MAY retransmit the
+        unacknowledged fragments the NAK requests; and on expiry of the wait
+        of <xref target="timers"/> it retransmits every fragment not yet
+        acknowledged. Each of these is one retransmission round. If the
+        datagram is still not completely acknowledged when a round would
+        exceed N_retry, or when the wait after the last round expires, the
+        sender abandons the datagram and discards it; it MUST NOT signal this
+        to the upper layer other than by not delivering the datagram, since IP
+        is permitted to lose packets.</t>
+
+        <t>NDAS carries no datagram identifier (<xref target="frag"/>), so a
+        receiver cannot tell the retransmission of a datagram whose ACK was
+        lost from a new datagram, and delivers it a second time. IP does not
+        promise to suppress duplicates, and an upper layer that cannot
+        tolerate one must already guard against duplication elsewhere in the
+        path.</t>
 
         <t>ARQ roughly halves goodput on a link with few errors, because every
         datagram now costs a turnaround and an acknowledgement, and the
         turnaround is where the human-supervised station spends its time. It
-        earns its cost only where the error rate is high and the upper layer
-        cannot retransmit cheaply. The RECOMMENDED configuration is ARQ
-        disabled, with reliability provided end to end by the transport chosen
-        per <xref target="transport-guidance"/>.</t>
+        earns its cost only where the loss rate is high and the upper layer
+        cannot retransmit cheaply. For the JS8 and JTTY mappings, whose frames
+        are protected by forward error correction, the RECOMMENDED
+        configuration is ARQ disabled, with reliability provided end to end by
+        the transport chosen per <xref target="transport-guidance"/>. For the
+        Morse mapping, which has no forward error correction, the operators
+        SHOULD enable ARQ at both stations when the PDU loss rate a station
+        estimates from its frame check sequence failures
+        (<xref target="perf-measured"/>) exceeds 10 percent, and MAY disable
+        it otherwise.</t>
 
       </section>
 
@@ -1187,7 +1304,9 @@
 
       <section anchor="abort"><name>ABORT</name>
 
-        <t>ABORT discards link state. PARAM is a reason code: 0 unspecified,
+        <t>ABORT discards link state; sent with LID 0 in answer to a HELLO,
+        it discards only the pending HELLO (<xref target="link-setup"/>).
+        PARAM is a reason code: 0 unspecified,
         1 administrative shutdown, 2 profile not supported, 3 MTU unacceptable,
         4 LID conflict, 5 traffic policy violation
         (<xref target="reg-content"/>), 6 through 15 unassigned. ABORT has no
@@ -1495,11 +1614,14 @@
         station SHOULD run a local resolver with a long minimum TTL.</dd>
 
         <dt>A TCP connection establishment</dt>
-        <dd>Three segments of 40 octets uncompressed. Rule 3 cannot carry the
-        SYN or the SYN-ACK (<xref target="rule3"/>), so each is sent as a
-        43-octet uncompressed PDU of about 52 seconds; only the final ACK
-        compresses, to a 9-octet PDU of about 13 seconds. That is about two
-        minutes of airtime plus turnarounds before one octet of data moves,
+        <dd>Three segments of 40 octets before options. The SYN and the
+        SYN-ACK normally carry a Maximum Segment Size option, which rule 3
+        does not admit (<xref target="rule3"/>), so each goes as a 47-octet
+        uncompressed PDU -- a one-octet short header, a 44-octet segment and
+        the FCS -- of about 56 seconds with framing; the final ACK compresses
+        to a 15-octet PDU, a two-octet header, the eleven-octet residue and
+        the FCS, of about 20 seconds. That is about two and a quarter minutes
+        of airtime plus turnarounds before one octet of data moves,
         against a default initial retransmission timeout of 1 second
         <xref target="RFC6298"/>. This is the subject of
         <xref target="transport-guidance"/>.</dd>
@@ -1563,11 +1685,14 @@
           PDUs. Halving the PDU size roughly takes the square root of the
           per-PDU success rate at a given signal-to-noise ratio, raising it, and the extra one-octet header per
           fragment costs 2.3 percent.</li>
-          <li>The ARQ profile of <xref target="arq"/>, which this document
-          otherwise recommends leaving disabled, earns its cost on a Morse
-          link in a way it does not on JS8 or JTTY, precisely because Morse
-          has no forward error correction and the loss rate is therefore both
-          higher and more sensitive to PDU size.</li>
+          <li>The ARQ profile of <xref target="arq"/>, which is recommended
+          disabled on JS8 and JTTY, earns its cost on a Morse link, precisely
+          because Morse has no forward error correction and the loss rate is
+          therefore both higher and more sensitive to PDU size. The same
+          frame check sequence failures give the PDU loss rate against which
+          <xref target="arq"/> sets the threshold of 10 percent for enabling
+          it: in <xref target="tbl-measured"/>, every cell at -3 dB and
+          four of the six at 0 dB.</li>
         </ul>
 
         <t>The absolute figures should not be read as the sensitivity of Morse.
@@ -2018,43 +2143,13 @@
 
       </section>
 
-      <section anchor="sec-auth"><name>Authentication and Integrity</name>
+      <section anchor="sec-auth-assess"><name>Strength of the Authenticator</name>
 
         <t>The frame check sequence of <xref target="integrity"/> detects
         accidental corruption and provides no protection against a deliberate
-        attacker, who can recompute it.</t>
-
-        <t>An OPTIONAL authentication extension is defined for deployments that
-        need origin authentication. When enabled on a link by configuration, a
-        four-octet authenticator is inserted between the payload and the FCS,
-        so that the FCS covers the authenticator.</t>
-
-        <t>That ordering determines the order of operations at the receiver,
-        which MUST be: verify the FCS over the header, payload and
-        authenticator together; then verify and strip the authenticator; then
-        parse the PDU. Stripping the authenticator before checking the FCS
-        makes every authenticated PDU fail, because the FCS was computed with
-        the authenticator present. The implementation of
-        <xref target="app-impl"/> made exactly that mistake, and the
-        requirement is stated here so that the next one need not.</t>
-
-        <t>The authenticator is the leftmost 32 bits of HMAC-SHA-256
-        <xref target="RFC2104"/> <xref target="RFC6234"/>
-        computed with a pre-shared key over the concatenation of a one-octet
-        length and the sending station's call sign in uppercase US-ASCII, the
-        PDU header, the payload, and a 64-bit transmission counter encoded most
-        significant octet first. Including the sender's call sign binds the
-        authenticator to its direction, so that a PDU recorded from one station
-        and replayed to it as though from its peer does not verify. The counter
-        is not transmitted; each station maintains a send counter and a
-        highest-seen receive counter per link, and a receiver attempts
-        verification for counter values from its highest-seen value plus one
-        up to its highest-seen value plus a configured window W, defaulting to
-        16. A receiver MUST reject a PDU whose authenticator does not verify
-        within the window, and MUST advance its highest-seen value to the
-        counter that verified.</t>
-
-        <t>The honest assessment of this mechanism:</t>
+        attacker, who can recompute it. The OPTIONAL authenticator of
+        <xref target="sec-auth"/> is the only origin authentication NDAS
+        offers. The honest assessment of that mechanism:</t>
 
         <ul spacing="normal">
           <li>Truncation to 32 bits, with the receiver trying W counter values,
@@ -2066,8 +2161,11 @@
           <li>The implicit counter provides replay protection within the
           window at no airtime cost, but a station that loses counter state --
           for example on a power failure without non-volatile storage -- will
-          desynchronize and must re-establish the link. Counter state MUST
-          therefore be persisted.</li>
+          desynchronize: its send counters restart below the values its peers
+          have seen, and its PDUs are rejected as replays until the operators
+          reset the counters at both ends. That is why
+          <xref target="sec-auth"/> requires counter state to be
+          persisted.</li>
           <li>A pre-shared key must be distributed out of band. Airtime is not
           the obstacle to key agreement over the link: an X25519 public key is
           32 octets, about 36 seconds of keying in each direction at 7.11 bit/s.
@@ -2082,6 +2180,11 @@
           obscure meaning, and is therefore believed permissible under
           <xref target="reg-crypto"/>. Operators should satisfy themselves of
           this under their own administration's rules.</li>
+          <li>An ABORT sent with LID 0 is not authenticated, so an attacker
+          can cancel a pending HELLO by forging one. That is all it can do,
+          since its receipt never discards an established link, and an
+          attacker able to transmit can achieve the same by jamming the
+          HELLO-ACK.</li>
           <li>Where the application layer can authenticate, it SHOULD do so
           instead. The link-layer mechanism exists because an NDAS link is
           frequently used by applications that cannot.</li>
@@ -2317,18 +2420,40 @@
         <xref target="app-impl"/>, written by the author.</dd>
         <dt>Coverage</dt>
         <dd>NDAS and all three mappings, as listed in
-        <xref target="app-impl"/>. The implementation was written against the
-        previous text of this revision and does not yet reflect the following
-        changes: it implements the earlier rule 2 (IPv6 and UDP) and rule 4
-        (IPv6 and ICMPv6 Echo) rather than the present rule 2 (IPv4 and ICMP
-        Echo), and still carries IPv6; it still offers MSE profile 3, without
-        an FCS; it omits the sender's call sign from the authenticator input;
-        it accepts the LID proposed in a HELLO without the override and
-        conflict handling of <xref target="link-setup"/>; and it uses a fixed
-        T_reasm default of 900 seconds.</dd>
+        <xref target="app-impl"/>. It reflects this revision, including
+        IPv4-only operation, compression rules 1 to 3 with rule 3 stateless,
+        the sender-bound authenticator with keys and counters per peer call
+        sign and the LID 0 rules of <xref target="sec-auth"/>, the LID bitmap
+        negotiation of <xref target="link-setup"/>, the T_reasm default of
+        <xref target="timers"/>, and the ARQ profile of <xref target="arq"/>
+        end to end: selective retransmission driven by ACK bitmaps, randomized
+        exponential backoff, abandonment after N_retry, ACKs on completion,
+        after LAST and on T_frag expiry, and NAK accepted as a hint, tested in
+        simulated time for a lossless exchange, a lost middle fragment, a lost
+        FIRST, a lost ACK and abandonment, and in a loopback harness that
+        loses whole transmissions at random. ARQ is enabled by configuration;
+        agreement through BEACON bit 13 and the 10 percent threshold are left
+        to the operator. It reproduces the worked example of
+        <xref target="app-example"/> byte for byte. It does not implement
+        the LDPC modem that the J-NATIVE profile of the JS8 mapping needs,
+        and it does not cease transmission on loss of a remote-control
+        link.</dd>
+        <dt>Interoperability</dt>
+        <dd>No interoperability testing between independent implementations
+        has been performed; only one implementation exists.</dd>
+        <dt>Experience</dt>
+        <dd>Writing the implementation found defects in earlier revisions of
+        this text, all since fixed -- the fragment-ordering rule contradicted
+        the resource-exhaustion rule, the original rule 3 could not compress
+        a SYN, the authenticator's verification order was unstated, the JTTY
+        mapping needed an explicit pad count, and the ARQ profile left
+        unspecified the wait after the last retransmission, the fate of a
+        datagram whose ACK is lost, and the LIDs an initiator must hold back
+        while its HELLO is pending -- which suggests that a reader looking
+        for more should start with the interaction between optional
+        features.</dd>
         <dt>Maturity</dt>
-        <dd>Prototype; see <xref target="perf-measured"/> and
-        <xref target="open-issues"/>.</dd>
+        <dd>Prototype; see <xref target="perf-measured"/>.</dd>
         <dt>Licensing</dt>
         <dd>BSD-3-Clause.</dd>
         <dt>Availability</dt>
@@ -2342,56 +2467,7 @@
     <!-- ============================================================ -->
     <section anchor="open-issues" removeInRFC="true"><name>Open Issues</name>
 
-      <ol spacing="normal">
-
-        <li>Whether the three documents should be three documents. An
-        alternative structure is one document for NDAS and one per mapping, for
-        four in total, which is cleaner but makes the Morse document depend on
-        an abstraction nobody can test alone. The present structure, in which
-        the Morse document carries NDAS, is a deliberate choice to keep each
-        document independently implementable and testable; it has the defect
-        that an implementer of the JTTY mapping must read the Morse
-        document.</li>
-        <li>The eight-fragment limit caps a datagram at eight times the PDU
-        size. With the default 128-octet MTU and a Morse PDU, this is not
-        binding, but a JS8 frame carries eight octets after its one-octet
-        header, so eight single-frame fragments reach only 64 octets. The JS8 document addresses this with a mapping-local
-        aggregation layer; it may be cleaner to widen SEQ in a long-header
-        variant instead.</li>
-        <li>The authentication extension of <xref target="sec-auth"/> is
-        specified in the Security Considerations section, which is the wrong
-        place for normative protocol. It should move to
-        <xref target="ndas"/> as an explicit header extension, probably under
-        the ESCAPE type, in the next revision.</li>
-        <li>Compression rule 3, delta-coded TCP, should be replaced by a rule
-        for Bundle Protocol over UDP, which is what <xref target="dtn"/> actually
-        recommends carrying. Implementing rule 3 surfaced one defect already
-        fixed -- the SYN case of <xref target="rule3"/> was unimplementable as
-        originally written, because a delta cannot convey the initial sequence
-        number -- and the number of remaining conditions on the rule suggests it
-        will rarely match real traffic. Keeping it in a -00 draft is
-        defensible; keeping it in a -01 would need a measurement showing it
-        matches something.</li>
-        <li>No interoperability testing between independent implementations has
-        been performed. Only one implementation exists.</li>
-        <li>Writing that implementation found four defects in earlier revisions
-        of this text, all now fixed, and they are listed because they suggest
-        where else to look: the fragment-ordering rule in
-        <xref target="frag"/> contradicted the resource-exhaustion rule in
-        <xref target="sec-dos"/>; compression rule 3 was unimplementable for a
-        SYN segment (<xref target="rule3"/>); the authenticator's verification
-        order was unstated (<xref target="sec-auth"/>); and the JTTY mapping
-        needed an explicit pad count that the symbol-count length inference of
-        <xref target="padding"/> does not require here only because a Morse
-        symbol is narrower than an octet. A reader looking for more defects
-        should start with the interaction between optional features.</li>
-        <li>The ARQ profile is specified but has not been exercised by the
-        reference implementation beyond its ACK and NAK encodings.
-        <xref target="perf-measured"/> now argues that ARQ matters more on
-        Morse than the rest of this document assumes, so the recommendation in
-        <xref target="arq"/> to leave it disabled may be wrong for this
-        mapping and right for the other two.</li>
-      </ol>
+      <t>There are no open issues in this revision.</t>
 
     </section>
 
@@ -2451,6 +2527,13 @@
             <author initials="J." surname="Postel"/><date year="1981" month="September"/></front>
           <seriesInfo name="STD" value="5"/><seriesInfo name="RFC" value="792"/>
           <seriesInfo name="DOI" value="10.17487/RFC0792"/>
+        </reference>
+
+        <reference anchor="RFC9293" target="https://www.rfc-editor.org/info/rfc9293">
+          <front><title>Transmission Control Protocol (TCP)</title>
+            <author initials="W." surname="Eddy" role="editor"/><date year="2022" month="August"/></front>
+          <seriesInfo name="STD" value="7"/><seriesInfo name="RFC" value="9293"/>
+          <seriesInfo name="DOI" value="10.17487/RFC9293"/>
         </reference>
 
         <reference anchor="RFC8724" target="https://www.rfc-editor.org/info/rfc8724">
@@ -2888,26 +2971,12 @@
 
       </section>
 
-      <section anchor="rule3"><name>Rule 3: IPv4 and TCP, Delta-Coded</name>
+      <section anchor="rule3"><name>Rule 3: IPv4 and TCP</name>
 
         <t>The IPv4 header is treated as in rule 1 with Protocol fixed at 6. The
-        TCP header is treated as follows. This rule is stateful in one narrow
-        respect, and is the one exception to the statement in
-        <xref target="compression"/> that no state is built from observed
-        traffic: sequence and acknowledgement numbers are sent with the
-        send-delta(16) action, as differences from the previous values in the
-        same direction, which both ends track.</t>
-
-        <t>A segment with the SYN flag set MUST NOT be compressed with this
-        rule, and MUST be sent in an uncompressed short-header PDU. The reason
-        is that a delta cannot convey an absolute value: the initial sequence
-        number is chosen at random and is the baseline from which every
-        subsequent delta is measured, so a decompressor that has never seen it
-        cannot reconstruct any later segment. Both ends therefore take their
-        baseline from the uncompressed SYN and SYN-ACK, which cost 40 octets
-        each and occur once per connection. If either end loses the baseline it
-        MUST stop using rule 3 and fall back to uncompressed PDUs until the
-        next SYN re-establishes it.</t>
+        TCP header <xref target="RFC9293"/> is treated as follows. Like the
+        other rules, this one is stateless: every field is either elided
+        against the provisioned context or sent in full.</t>
 
         <table anchor="tbl-rule3">
           <name>Rule 3 TCP field actions</name>
@@ -2915,35 +2984,31 @@
           <tbody>
             <tr><td>Source Port</td><td align="right">16</td><td>elide-fixed, context</td></tr>
             <tr><td>Destination Port</td><td align="right">16</td><td>elide-fixed, context</td></tr>
-            <tr><td>Sequence Number</td><td align="right">32</td><td>send-delta(16)</td></tr>
-            <tr><td>Acknowledgement Number</td><td align="right">32</td><td>send-delta(16)</td></tr>
+            <tr><td>Sequence Number</td><td align="right">32</td><td>send-value</td></tr>
+            <tr><td>Acknowledgement Number</td><td align="right">32</td><td>send-value</td></tr>
             <tr><td>Data Offset</td><td align="right">4</td><td>elide-fixed, 5</td></tr>
             <tr><td>Reserved</td><td align="right">4</td><td>elide-fixed, 0</td></tr>
             <tr><td>Flags</td><td align="right">8</td><td>send-value</td></tr>
-            <tr><td>Window</td><td align="right">16</td><td>elide-fixed, context</td></tr>
+            <tr><td>Window</td><td align="right">16</td><td>send-value</td></tr>
             <tr><td>Checksum</td><td align="right">16</td><td>elide-computed</td></tr>
             <tr><td>Urgent Pointer</td><td align="right">16</td><td>elide-fixed, 0</td></tr>
           </tbody>
         </table>
 
-        <t>Residue: 40 bits, five octets, in the order sequence delta,
-        acknowledgement delta, flags. A delta that does not fit in 16 bits
-        disqualifies the packet, as does a non-zero urgent pointer, a window
-        differing from context, or any TCP option, including the timestamp and
-        selective acknowledgement options; given that
-        <xref target="tcp-bad"/> requires timestamps to be disabled, the last is
-        consistent. For a segment that qualifies, forty octets become five,
-        saving 39 seconds at 7.11 bit/s.</t>
+        <t>Residue: 88 bits, eleven octets, in the order sequence number,
+        acknowledgement number, flags, window, followed by the TCP payload.
+        Any TCP option, including the timestamp and selective acknowledgement
+        options, disqualifies the segment, since the Data Offset is fixed at
+        5; so does a non-zero urgent pointer. A SYN segment is not excluded as
+        such, but most stacks send a Maximum Segment Size option on every SYN
+        and SYN-ACK, so in practice those two go uncompressed and the rule
+        compresses the rest of the connection. For a segment that qualifies,
+        forty octets become eleven, saving 29 octets, 32.6 seconds at
+        7.11 bit/s.</t>
 
-        <t>The number of conditions in the preceding paragraph is itself the
-        argument against this rule. In the reference implementation, rule 3
-        matched only segments of an idealized connection with a fixed window and
-        no options, which is not what a real TCP stack emits; and
-        <xref target="tcp-bad"/> has already concluded that TCP should not be
-        carried over this link at all. The author's view, recorded in
-        <xref target="open-issues"/>, is that this rule should be replaced by one
-        for Bundle Protocol over UDP, which is what
-        <xref target="dtn"/> actually recommends carrying.</t>
+        <t>Because no field is coded against an earlier segment, compressing
+        a segment costs no state, and a lost segment cannot desynchronize the
+        decompressor.</t>
 
       </section>
 
@@ -3025,26 +3090,26 @@
       <section anchor="app-example-hello"><name>Link Establishment</name>
 
         <t>The exchange that precedes the datagram above, if the link was not
-        configured statically. QA1ABC proposes LID 1, an MTU of 128 octets and
-        profile 1:</t>
+        configured statically. QA1ABC, which has no other link, offers LIDs 1
+        to 3, an MTU of 128 octets and profile 1:</t>
 
         <artwork type="ascii-art"><![CDATA[
-   payload  16 51 41 31 41 42 43 00 80
+   payload  76 51 41 31 41 42 43 00 80
             |  \_______________/ \___/
             |      "QA1ABC"      MTU = 128
-            PROPLID = 1, CALLLEN = 6
+            PROPLID = 0b0111 (LIDs 1, 2, 3), CALLLEN = 6
 
-   wire     89 01 16 51 41 31 41 42 43 00 80 2f ff
+   wire     88 01 76 51 41 31 41 42 43 00 80 0f 93
             \___/                             \___/
             long header, TYPE 2 HELLO,          FCS
-            LID 1, PARAM 1 (profile 1)
+            LID 0, PARAM 1 (profile 1)
 
-   MSE      <CT>1MREIIDSINIAININTNAEEMETKKK<AR>
-            26 symbols, 250 u, 15.0 s at 20 WPM
+   MSE      <CT>1MMEIHDSINIAININTNAEEMEEKRA<AR>
+            26 symbols, 246 u, 14.8 s at 20 WPM
 ]]></artwork>
 
-        <t>QB2DEF is not using LID 1, so it answers with HELLO-ACK confirming
-        LID 1 for the link in both directions:</t>
+        <t>QB2DEF is not using LID 1, the lowest offered, so it answers with
+        HELLO-ACK choosing LID 1 for the link in both directions:</t>
 
         <artwork type="ascii-art"><![CDATA[
    wire     8d 01 16 51 42 32 44 45 46 00 80 f1 50
@@ -3052,7 +3117,7 @@
             26 symbols, 246 u, 14.8 s at 20 WPM
 ]]></artwork>
 
-        <t>The exchange costs 29.8 seconds of airtime plus two turnarounds,
+        <t>The exchange costs 29.5 seconds of airtime plus two turnarounds,
         which is why <xref target="link-setup"/> says a pre-arranged
         point-to-point link SHOULD be configured statically and skip it
         entirely. On a link whose first datagram takes 21.0 seconds, spending
@@ -3077,7 +3142,9 @@
         <li>the NDAS sublayer: framing, the frame check sequences of
         <xref target="integrity"/>, fragmentation and reassembly, the
         compression rules of <xref target="app-rules"/>, link state, channel
-        access and identification;</li>
+        access, identification, the authentication extension of
+        <xref target="sec-auth"/> and the ARQ profile of
+        <xref target="arq"/>;</li>
         <li>a Morse modulator producing either a keyed-carrier schedule for a
         transmitter keyed over a control line or General-Purpose Input/Output
         pin, or an audio tone for a single-sideband transmitter, or a complex

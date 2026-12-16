@@ -3,7 +3,7 @@
 A minimal client for the text protocol Hamlib's ``rigctld`` speaks on TCP port
 4532.  Only what an NDAS station needs: push-to-talk, frequency, mode, and the
 signal strength reading that the bearer-selection advice of
-draft-pesce-ndas-jtty-00 Section 8 depends on.
+draft-pesce-ndas-jtty-00, "Choosing Among the Three Bearers", depends on.
 
 Start the daemon separately, for example:
 
@@ -88,7 +88,8 @@ class Rigctld:
     def set_mode(self, mode: str = "CW", passband: int = 0) -> None:
         """*mode* is a Hamlib name: CW, USB, LSB, PKTUSB, RTTY, and so on.
 
-        Section 6.4 prefers a true CW mode over an audio tone through SSB,
+        The Morse draft's "Keying" prefers a true CW mode over an audio tone
+        through SSB,
         which is why the Morse mapping defaults to CW and the JS8 and JTTY
         mappings to PKTUSB.
         """
@@ -104,7 +105,7 @@ class Rigctld:
         """Received signal strength in dB relative to S9, or None.
 
         Used for the measured-conditions bearer selection of
-        draft-pesce-ndas-jtty-00 Section 8.
+        draft-pesce-ndas-jtty-00, "Choosing Among the Three Bearers".
         """
         try:
             return int(self._cmd("l STRENGTH").splitlines()[0].strip())

@@ -5,10 +5,10 @@ they are implemented from one generic core rather than pulled from a library
 whose defaults differ.
 
   CRC-16/CCITT-FALSE   poly 0x1021  init 0xFFFF  xorout 0x0000
-      draft-pesce-ndas-morse-00 Section 5.5.  Check("123456789") = 0x29B1.
+      draft-pesce-ndas-morse-00, "Integrity".  Check("123456789") = 0x29B1.
 
   CRC-8/AUTOSAR        poly 0x2F    init 0xFF    xorout 0xFF
-      draft-pesce-ndas-morse-00 Section 5.5.  Check("123456789") = 0xDF.
+      draft-pesce-ndas-morse-00, "Integrity".  Check("123456789") = 0xDF.
       Hamming distance 4 for data words up to 119 bits (Koopman 2004).
 
   CRC-12/JTTY          poly 0x80F   init 0x000   xorout 0x000
@@ -68,9 +68,11 @@ _SELF_TESTS = (
 def self_test() -> None:
     """Verify the two checks that have published check values.
 
-    CRC-12/JTTY has no published check value for an ASCII string; it is
-    verified instead against the WSJT-X golden vectors in
-    ``ipjtty.source.self_test``.
+    CRC-12/JTTY has no published check value for an ASCII string, and is not
+    verified against any published vector.  The WSJT-X golden vectors that
+    ``ipjtty.source.self_test`` checks cover JTTY source encoding only, not
+    this CRC; the test suite checks only that a codeword has a zero
+    remainder, which any generator passes.
     """
     for name, fn, want in _SELF_TESTS:
         got = fn()

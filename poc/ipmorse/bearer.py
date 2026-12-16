@@ -1,6 +1,6 @@
 """Morse bearer: NDAS over International Morse code.
 
-draft-pesce-ndas-morse-00 Section 6.
+draft-pesce-ndas-morse-00, "The Morse Mapping".
 
 Three transmit paths:
 
@@ -25,19 +25,34 @@ from ndas.pdu import FcsMode
 from ndas.ptt import Ptt, open_ptt
 
 from . import codec, mapping
-from .mapping import DEFAULT_PROFILE, PROFILES
+from .mapping import DEFAULT_PROFILE, ID_PROFILE, PROFILES
 
 log = logging.getLogger("ndas.morse")
+
+#: "Station Identification": plain-language identification SHOULD be keyed
+#: at no more than 20 WPM, the limit 47 CFR 97.119(b)(1) sets for
+#: identification keyed by an automatic device.
+ID_MAX_WPM = 20.0
+
+_ID_TYPE = 12                     # ndas.pdu.Type.ID
+
+
+def _is_id_pdu(wire: bytes) -> bool:
+    return bool(wire) and bool(wire[0] & 0x80) \
+        and ((wire[0] >> 2) & 0x1F) == _ID_TYPE
 
 
 class MorseBearer(Bearer):
     name = "morse"
-    fcs = FcsMode.REQUIRED        # Section 4.3: Morse has no check of its own
+    fcs = FcsMode.REQUIRED        # "Integrity": Morse has no check of its own
+    supported_profiles = frozenset(PROFILES)
 
     def __init__(self, wpm: float = 20.0, profile: int = DEFAULT_PROFILE,
                  ptt: Optional[Ptt] = None, tone: float = 700.0,
                  fs: float = 8000.0, max_pdu: int = 128,
                  sink=None, source=None, dry_run: bool = True) -> None:
+        if profile not in PROFILES:
+            raise ValueError(f"MSE profile {profile} is unassigned")
         self.wpm = wpm
         self.profile = profile
         self.tone = tone
@@ -65,20 +80,24 @@ class MorseBearer(Bearer):
     # ------------------------------------------------------------- transmit
 
     def send(self, wire: bytes) -> float:
-        text = mapping.encode(wire, self.profile)
+        # "Station Identification": an ID PDU MUST be sent in profile 0.
+        profile = ID_PROFILE if _is_id_pdu(wire) else self.profile
+        text = mapping.encode(wire, profile)
         seconds = codec.text_seconds(text, self.wpm)
         self.sent_text.append(text)
         self.stats["sent"] += 1
         self._transmit(text, seconds)
         return seconds
 
-    def _transmit(self, text: str, seconds: float) -> None:
+    def _transmit(self, text: str, seconds: float,
+                  wpm: Optional[float] = None) -> None:
+        wpm = self.wpm if wpm is None else wpm
         if self.dry_run:
             log.info("[dry run] would key %.1f s: %s", seconds, text)
             return
         if self.sink is not None:
             from .modem import modulate_audio
-            wave = modulate_audio(text, self.wpm, self.tone, self.fs)
+            wave = modulate_audio(text, wpm, self.tone, self.fs)
             self.ptt.key(True)
             try:
                 self.sink(wave, self.fs)
@@ -89,21 +108,27 @@ class MorseBearer(Bearer):
         self.ptt.key(True)
         try:
             for on, dur in codec.keying(text):
-                time.sleep(dur * codec.unit_seconds(self.wpm) / 1.0
-                           if False else dur * codec.unit_seconds(self.wpm))
+                time.sleep(dur * codec.unit_seconds(wpm))
         finally:
             self.ptt.key(False)
 
     def identify(self, callsign: str) -> float:
-        """Section 8.2 prefers plain-language Morse for identification, so
-        that a call sign is unambiguously identification to any listener."""
-        text = f"{callsign} "
-        seconds = codec.text_seconds(text, self.wpm)
+        """Key the call sign as plain-language Morse, outside NDAS framing.
+
+        "Station Identification" makes this a MUST on a Morse link: a call
+        sign inside an M-HEX ID PDU is not identification a listener or an
+        enforcement authority can read, and an ID PDU or BEACON alone does not
+        satisfy the requirement.  Keyed at no more than ID_MAX_WPM.
+        """
+        text = callsign.strip().upper()
+        wpm = min(self.wpm, ID_MAX_WPM)
+        seconds = codec.text_seconds(text, wpm)
+        self.sent_text.append(text)
         if self.dry_run:
-            log.info("[dry run] would identify as %s (%.1f s)",
-                     callsign, seconds)
+            log.info("[dry run] would identify as %s at %.0f WPM (%.1f s)",
+                     text, wpm, seconds)
         else:
-            self._transmit(text, seconds)
+            self._transmit(text, seconds, wpm)
         return seconds
 
     # -------------------------------------------------------------- receive
@@ -138,7 +163,7 @@ class MorseBearer(Bearer):
 
     def is_busy(self) -> bool:
         # A real implementation measures energy in the passband.  Returning
-        # False here would be a lie Section 4.11 warns about, so say so.
+        # False here would be a lie "Channel Access" warns about, so say so.
         if self.source is None:
             return False
         return False
@@ -157,7 +182,7 @@ def _split_transmissions(text: str) -> List[str]:
 
     so all spellings are normalized before the transmission is delimited.
     None of the ambiguous characters appears in any data alphabet
-    (Section 5.1 excludes punctuation), so the normalization cannot corrupt
+    ("Data Alphabets" excludes punctuation), so the normalization cannot corrupt
     a payload.
     """
     t = text.replace("<KA>", "<CT>").replace("+", "<AR>")

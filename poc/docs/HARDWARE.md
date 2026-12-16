@@ -53,7 +53,7 @@ with no propagation variable.
 
 **Morse on a UV-5R is emission J2A, not A1A** — an audio tone through an FM or
 SSB transmitter, not a keyed carrier. The drafts prefer a true CW mode where
-one exists (Morse draft, Section 6.4). On FM the tone is fine; the throughput
+one exists (Morse draft, "Keying"). On FM the tone is fine; the throughput
 is the same and the weak-signal advantage of CW is lost.
 
 ### Station C — any rig with CAT control

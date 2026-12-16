@@ -4,7 +4,7 @@ PY ?= ../.venv/bin/python
 .PHONY: help test loopback tables snr clean lint
 
 help:
-	@echo "make test      - run the test suite (23 tests, no hardware)"
+	@echo "make test      - run the test suite (no hardware)"
 	@echo "make loopback  - two stations end to end through real DSP"
 	@echo "make tables    - regenerate the Morse tables used by the drafts"
 	@echo "make snr       - measure JTTY and Morse sensitivity (slow)"

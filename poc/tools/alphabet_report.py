@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Emit the Morse symbol-cost and data-alphabet tables used by
-draft-pesce-ip-over-morse.  Run with no arguments; writes Markdown to stdout.
+draft-pesce-ndas-morse-00.  Run with no arguments; writes Markdown to stdout.
 """
 import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
