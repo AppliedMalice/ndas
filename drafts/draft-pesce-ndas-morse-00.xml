@@ -1,0 +1,3104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE rfc [
+  <!ENTITY nbsp    "&#160;">
+  <!ENTITY zwsp   "&#8203;">
+  <!ENTITY nbhy   "&#8209;">
+  <!ENTITY wj     "&#8288;">
+]>
+<rfc xmlns:xi="http://www.w3.org/2001/XInclude"
+     docName="draft-pesce-ndas-morse-00"
+     ipr="trust200902"
+     category="exp"
+     submissionType="IETF"
+     consensus="false"
+     obsoletes=""
+     updates=""
+     xml:lang="en"
+     tocInclude="true"
+     tocDepth="3"
+     symRefs="true"
+     sortRefs="true"
+     version="3">
+
+  <front>
+    <title abbrev="IPv4 over Morse Code">Transmission of IPv4 Datagrams over International Morse Code</title>
+    <seriesInfo name="Internet-Draft" value="draft-pesce-ndas-morse-00"/>
+
+    <author initials="L." surname="Pesce" fullname="Larry Pesce">
+      <organization>Independent</organization>
+      <address>
+        <email>larry@secureideas.com</email>
+      </address>
+    </author>
+
+    <date/>
+
+    <area>Internet</area>
+
+    <keyword>Morse</keyword>
+    <keyword>amateur radio</keyword>
+    <keyword>narrowband</keyword>
+    <keyword>emergency communications</keyword>
+    <keyword>delay-tolerant networking</keyword>
+
+    <abstract>
+      <t>This document specifies the Narrowband Datagram Adaptation Sublayer
+      (NDAS), a link-layer adaptation for carrying IPv4 datagrams over
+      radio bearers whose usable throughput is on the order of a few bits per
+      second, and specifies the mapping of NDAS onto International Morse code as
+      defined in ITU-R Recommendation M.1677-1. The mapping is intended for use
+      on amateur radio allocations where Morse telegraphy remains an authorized
+      emission, where propagation supports intercontinental paths at transmitter
+      powers of a few watts, and where no terrestrial infrastructure is
+      available. Two companion documents map the same adaptation sublayer onto
+      the JS8 and JTTY digital modes. Unlike earlier work on unconventional
+      bearers, this specification is intended to be implemented and operated.</t>
+    </abstract>
+
+    <note removeInRFC="true">
+      <name>About this document</name>
+      <t>This is an individual submission and has not been adopted by any IETF
+      working group. Comments are welcome to the author.</t>
+      <t>Open issues are collected in <xref target="open-issues"/>.</t>
+    </note>
+  </front>
+
+  <middle>
+
+    <!-- ============================================================ -->
+    <section anchor="intro"><name>Introduction</name>
+
+      <t>The Internet Protocol is routinely carried over bearers spanning
+      about ten orders of magnitude of throughput, from terabit optical trunks
+      to Low-Power Wide-Area Network (LPWAN) radios delivering a few hundred
+      bits per second. This document addresses a region below that range: a
+      bearer delivering between about one and twenty bits per second, with
+      half-duplex operation, propagation-dependent availability, outage periods
+      measured in hours, and a one-way delay for a single datagram measured in
+      minutes.</t>
+
+      <t>Such a bearer is not a curiosity. High-frequency (HF) radio in the 3 to
+      30 MHz range propagates by ionospheric refraction and supports
+      intercontinental paths with transmitter powers of a few watts, a wire
+      antenna, and no intervening infrastructure of any kind. The modes that
+      perform best under those conditions are extremely narrow and extremely
+      slow. International Morse code, the oldest of them, remains decodable by
+      a human operator at signal-to-noise ratios where most machine modes have
+      failed, requires no shared time reference, no negotiated parameters, and
+      in the limiting case no electronics beyond a switch and an oscillator.
+      These properties make it a reasonable bearer of last resort.</t>
+
+      <t>The contribution of this document is twofold. First, it specifies an
+      adaptation sublayer, NDAS, that makes IP carriage over a few-bit-per-second
+      bearer tractable: aggressive static-context header compression, a
+      one-octet common-case header, bearer-sized fragmentation and reassembly,
+      and timer and MTU guidance appropriate to transit times of minutes.
+      Second, it specifies the Morse symbol mapping, including a symbol alphabet
+      chosen to minimize keying time rather than to be human-readable, and
+      quantifies what the resulting link can and cannot do.</t>
+
+      <section anchor="relation-prior"><name>Relationship to Prior Work on Unconventional Bearers</name>
+
+        <t><xref target="RFC1149"/> specifies the transmission of IP datagrams
+        on avian carriers, and <xref target="RFC2549"/> adds quality of service
+        to that specification. <xref target="RFC4824"/> specifies IP over the
+        Semaphore Flag Signaling System. These documents were published on or
+        about 1 April of their respective years and are not intended to be
+        deployed.</t>
+
+        <t>This document is not of that character, and the distinction is
+        operational rather than tonal. The bearer specified here is in
+        continuous worldwide use, is authorized by regulation in essentially
+        every administration, has a published international standard
+        <xref target="ITU-M1677"/>, and can be operated by a single person with
+        equipment that fits in a backpack. The present document exists because
+        the question "what would it actually take to run IP over this" has a
+        non-trivial and useful answer, and because the parts of that answer that
+        are hard -- header compression, fragmentation, timer scaling, regulatory
+        compliance, and the honest admission that TCP will not work -- are the
+        same parts that the April First documents omit.</t>
+
+        <t>Readers who want the short version of the engineering result should
+        read <xref target="perf"/> and <xref target="transport-guidance"/>
+        before anything else.</t>
+
+      </section>
+
+      <section anchor="doc-set"><name>The Document Set</name>
+
+        <t>This document is one of three. It is the anchor of the set: it defines
+        the terminology, the adaptation sublayer, and the IANA registries that
+        the other two use.</t>
+
+        <ul spacing="normal">
+          <li>This document specifies NDAS and the Morse mapping.</li>
+          <li><xref target="I-D.pesce-ndas-js8"/> specifies the mapping of NDAS
+          onto JS8, including operation through an unmodified JS8Call
+          application.</li>
+          <li><xref target="I-D.pesce-ndas-jtty"/> specifies the mapping of NDAS
+          onto JTTY, the non-slotted four-tone mode introduced in WSJT-X
+          3.2 <xref target="WSJTX"/>.</li>
+        </ul>
+
+        <t>The three documents are intended to advance together as a cluster.
+        An implementation MAY implement any subset of the three mappings; all
+        implementations of any mapping MUST implement NDAS as specified in
+        <xref target="ndas"/>.</t>
+
+      </section>
+
+      <section anchor="scope"><name>Scope and Non-Goals</name>
+
+        <t>In scope: the carriage of IPv4 <xref target="RFC791"/> datagrams;
+        the format of NDAS Protocol Data Units (PDUs); the mapping
+        of NDAS PDUs onto Morse characters; fragmentation and reassembly;
+        static-context header compression; link establishment; channel access;
+        regulatory identification; and guidance on MTU, timers, and transport
+        protocol selection.</t>
+
+        <t>Out of scope, and deliberately so:</t>
+
+        <ul spacing="normal">
+          <li><strong>IPv6.</strong> This document and its companions cover
+          IPv4 only. <xref target="RFC8200"/> requires every link that carries
+          IPv6 to carry packets of 1280 octets. At the 7.11 bit/s of
+          <xref target="tbl-capacity"/> a 1280-octet datagram is about 24
+          minutes of keying, about 48 minutes at the default 50 percent duty
+          cycle of <xref target="access"/>, during which the link can do
+          nothing else; and the JS8 and JTTY mappings cannot reach 1280 octets
+          at all within the eight-fragment limit of <xref target="frag"/>.
+          IPv4 sets no comparable floor on the link (<xref target="mtu"/>).
+          IPv6 support is left to future work.</li>
+          <li><strong>Routing.</strong> An NDAS link is a point-to-point or
+          small-net link. Routing over a mesh of such links is a separate
+          problem; see <xref target="transport-guidance"/> for why
+          delay-tolerant store-and-forward rather than hop-by-hop IP routing is
+          the better fit.</li>
+          <li><strong>Confidentiality.</strong> As discussed in
+          <xref target="sec"/>, link-layer encryption is prohibited in the
+          amateur service by many administrations. This specification provides
+          integrity and optional authentication, and no confidentiality.</li>
+          <li><strong>Non-Morse on-off keying.</strong> If a deployment does not
+          require that its transmissions be legible as Morse, then the Morse
+          character structure is pure overhead: the inter-character gap alone
+          accounts for three of the four time units of the cheapest character.
+          A plain on-off keyed bit stream achieves 1.0 time units per bit
+          against the 2.34 achieved here (<xref target="capacity"/>). Such a
+          deployment SHOULD use a purpose-designed waveform, and the companion
+          documents describe two. The Morse mapping is specified because Morse
+          legibility is sometimes itself the requirement: a human operator can
+          copy it when every machine decoder has failed, it is authorized where
+          other emissions are not, and it can be generated and received by
+          equipment that cannot run software.</li>
+        </ul>
+
+      </section>
+
+    </section>
+
+    <!-- ============================================================ -->
+    <section anchor="conventions"><name>Conventions and Terminology</name>
+
+      <t>The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT",
+      "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and
+      "OPTIONAL" in this document are to be interpreted as described in BCP 14
+      <xref target="RFC2119"/> <xref target="RFC8174"/> when, and only when,
+      they appear in all capitals, as shown here.</t>
+
+      <t>All multi-octet fields are transmitted most significant octet first.
+      Within an octet, bit 0 is the most significant bit and bit 7 the least
+      significant, as in the packet diagrams of <xref target="RFC791"/>. Bit
+      strings that are not a multiple of eight bits long are packed most
+      significant bit first and padded on the right.</t>
+
+      <dl newline="false" spacing="normal">
+        <dt>NDAS</dt>
+        <dd>Narrowband Datagram Adaptation Sublayer. The bearer-independent
+        sublayer specified in <xref target="ndas"/>.</dd>
+
+        <dt>Bearer</dt>
+        <dd>The radio mode carrying NDAS PDUs: Morse in this document, JS8 or
+        JTTY in the companion documents.</dd>
+
+        <dt>Mapping</dt>
+        <dd>The bearer-specific specification of how an NDAS PDU is turned into
+        transmitted symbols. The Morse mapping is specified in
+        <xref target="mse"/>.</dd>
+
+        <dt>Station</dt>
+        <dd>One radio transmitter and receiver together with the NDAS
+        implementation driving it. A station has exactly one call sign.</dd>
+
+        <dt>Link</dt>
+        <dd>The association between two stations that have exchanged HELLO
+        PDUs. A station supports up to three concurrent links, identified by a
+        two-bit Link Identifier (<xref target="link-setup"/>).</dd>
+
+        <dt>Element</dt>
+        <dd>A single dot or dash.</dd>
+
+        <dt>Dot unit, u</dt>
+        <dd>The fundamental Morse time unit: the duration of one dot. See
+        <xref target="morse-timing"/>.</dd>
+
+        <dt>Symbol</dt>
+        <dd>In the Morse mapping, one Morse character used to carry payload
+        bits. Distinct from "element".</dd>
+
+        <dt>Cost</dt>
+        <dd>The duration of a Morse character including the inter-character gap
+        that follows it, expressed in dot units. See
+        <xref target="cost-model"/>.</dd>
+
+        <dt>Airtime</dt>
+        <dd>The elapsed transmission time of a complete NDAS PDU including
+        framing, in seconds.</dd>
+
+        <dt>Gateway</dt>
+        <dd>A station that forwards between an NDAS link and another network,
+        and which is therefore responsible for the traffic policy of
+        <xref target="reg-content"/>.</dd>
+      </dl>
+
+      <t>Example call signs in this document are <tt>QA1ABC</tt> and
+      <tt>QB2DEF</tt>. They are fictional and cannot collide with a real
+      station: the ITU Radio Regulations do not allocate the QAA to QZZ series
+      to any administration, because it is reserved for the Q-code, so no
+      amateur call sign begins with Q. They therefore serve the purpose here
+      that <tt>example.com</tt> <xref target="RFC2606"/> and
+      <tt>192.0.2.0/24</tt> <xref target="RFC5737"/> serve in Internet
+      documentation, for which the amateur service has no established
+      equivalent.</t>
+
+      <t>Implementers should note that <tt>N0CALL</tt>, the conventional
+      placeholder in amateur software, is <em>not</em> safe in this sense: it is
+      a well-formed call sign in the United States series and MUST NOT be
+      transmitted. See <xref target="reg-auth"/>.</t>
+
+      <t>Numeric literals prefixed <tt>0x</tt> are hexadecimal and those
+      prefixed <tt>0b</tt> are binary. Morse procedure signals are written
+      between angle brackets, for example <tt>&lt;AR&gt;</tt>, and denote the
+      concatenation of the component letters sent as one character with no
+      internal inter-character gap.</t>
+
+    </section>
+
+    <!-- ============================================================ -->
+    <section anchor="channel"><name>The Morse Channel</name>
+
+      <section anchor="morse-code"><name>Code</name>
+
+        <t>International Morse code is specified by
+        <xref target="ITU-M1677"/>, which defines twenty-six letters, ten
+        figures, sixteen punctuation and miscellaneous signs, and a set of
+        procedure signals. This document uses:</t>
+
+        <ul spacing="normal">
+          <li>letters and figures as payload symbols
+          (<xref target="alphabets"/>);</li>
+          <li>the procedure signals <tt>&lt;CT&gt;</tt>,
+          <tt>&lt;AR&gt;</tt>, and <tt>&lt;HH&gt;</tt> as framing
+          (<xref target="framing"/>).</li>
+        </ul>
+
+        <t>Punctuation is not used as payload. Several punctuation patterns are
+        identical to procedure signal patterns -- <tt>=</tt> and
+        <tt>&lt;BT&gt;</tt> are both <tt>-...-</tt>, <tt>+</tt> and
+        <tt>&lt;AR&gt;</tt> are both <tt>.-.-.</tt> -- and punctuation is
+        comparatively expensive: every punctuation sign other than the
+        multiplication sign, which is the letter X, costs at least sixteen
+        dot units, against four for the letter E.</t>
+
+      </section>
+
+      <section anchor="morse-timing"><name>Timing</name>
+
+        <t>All Morse durations are integer multiples of the dot unit, written
+        u:</t>
+
+        <table anchor="tbl-timing">
+          <name>Morse timing, from ITU-R M.1677-1</name>
+          <thead>
+            <tr><th>Interval</th><th align="right">Duration</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>dot (dit)</td><td align="right">1 u</td></tr>
+            <tr><td>dash (dah)</td><td align="right">3 u</td></tr>
+            <tr><td>gap between elements of one character</td><td align="right">1 u</td></tr>
+            <tr><td>gap between characters</td><td align="right">3 u</td></tr>
+            <tr><td>gap between words</td><td align="right">7 u</td></tr>
+          </tbody>
+        </table>
+
+        <t>Speed is conventionally expressed in words per minute (WPM),
+        calibrated on the reference word PARIS together with its trailing word
+        gap, which occupies exactly fifty dot units. One dot unit therefore
+        lasts</t>
+
+        <artwork type="ascii-art"><![CDATA[
+    u = 1.2 / WPM   seconds   =   1200 / WPM   milliseconds
+]]></artwork>
+
+        <t>so that 20 WPM corresponds to u = 60 ms and 12 WPM to u = 100 ms.</t>
+
+        <t>So-called Farnsworth timing, in which inter-character and inter-word
+        gaps are lengthened relative to the element timing to aid human
+        learners, MUST NOT be used for NDAS payload. It reduces throughput and
+        serves no purpose on a machine-to-machine link. Implementations MAY use
+        Farnsworth timing for the human-readable portion of a BEACON or ID PDU.</t>
+
+      </section>
+
+      <section anchor="cost-model"><name>Symbol Cost Model</name>
+
+        <t>The quantity that determines throughput is the <em>cost</em> of a
+        character: its own duration plus the inter-character gap that must
+        follow it. For a character of n elements of which d are dashes,</t>
+
+        <artwork type="ascii-art"><![CDATA[
+    cost = (n - d) * 1  +  d * 3  +  (n - 1) * 1  +  3
+         = 2n + 2d + 2                                     dot units
+]]></artwork>
+
+        <t>Costs range from 4 u for E to 22 u for the figure 0. The full table
+        is given in <xref target="app-costs"/>. Three consequences drive the
+        design of the Morse mapping:</t>
+
+        <ol spacing="normal">
+          <li>Hexadecimal, the obvious encoding for binary data and the one
+          used by <xref target="RFC1149"/>, is a poor choice. Its sixteen
+          characters average 14.375 u, because six of them are figures and
+          figures are the most expensive characters in the code.</li>
+          <li>The sixteen cheapest characters average 9.375 u, so selecting the
+          alphabet by cost rather than by convention reduces keying time by
+          34.8 percent for the same four bits per symbol.</li>
+          <li>Going to five bits per symbol does not help. The thirty-two
+          cheapest characters average 11.9375 u, which is 2.3875 u/bit against
+          2.3438 u/bit for the sixteen cheapest: the cost of the characters that
+          must be added to reach thirty-two slightly exceeds the value of the
+          fifth bit. This is a real and perhaps counter-intuitive result, and it
+          is why <xref target="alphabets"/> makes a sixteen-character alphabet
+          the default.</li>
+        </ol>
+
+      </section>
+
+      <section anchor="capacity"><name>Capacity</name>
+
+        <t>Morse is a noiseless channel with unequal symbol costs in the sense
+        of <xref target="Shannon"/>, Part I, and its capacity is therefore
+        log2(r) bits per dot unit, where r is the unique real root greater than
+        one of</t>
+
+        <artwork type="ascii-art"><![CDATA[
+    sum over symbols i of  r ** (-cost_i)  =  1
+]]></artwork>
+
+        <t>Evaluating this over the thirty-six letters and figures gives a
+        capacity of 0.50886 bit/u, equivalently 1.9652 u/bit, equivalently
+        8.48 bit/s at 20 WPM. That is the ceiling for any encoding that uses
+        standard Morse characters with standard timing. Measured against it:</t>
+
+        <table anchor="tbl-capacity">
+          <name>Encoding efficiency against the Morse capacity bound of 0.50886 bit/u</name>
+          <thead>
+            <tr><th>Encoding</th><th align="right">u/bit</th>
+                <th align="right">bit/s at 20 WPM</th>
+                <th align="right">of capacity</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>capacity bound, 36 characters</td><td align="right">1.9652</td><td align="right">8.48</td><td align="right">100.0%</td></tr>
+            <tr><td>M-OPT16, 256-word Varn code</td><td align="right">2.2559</td><td align="right">7.39</td><td align="right">87.1%</td></tr>
+            <tr><td>M-OPT16, fixed length (this document's default)</td><td align="right">2.3438</td><td align="right">7.11</td><td align="right">83.8%</td></tr>
+            <tr><td>M-OPT32, fixed length</td><td align="right">2.3875</td><td align="right">6.98</td><td align="right">82.3%</td></tr>
+            <tr><td>one element per bit, dot = 0, dash = 1</td><td align="right">3.0000</td><td align="right">5.56</td><td align="right">65.5%</td></tr>
+            <tr><td>M-HEX, fixed length</td><td align="right">3.5938</td><td align="right">4.64</td><td align="right">54.7%</td></tr>
+          </tbody>
+        </table>
+
+        <t>The fixed-length sixteen-character alphabet reaches 83.8 percent of
+        capacity. A variable-length Varn code <xref target="Varn"/> over the
+        same sixteen characters with 256 codewords reaches 87.1 percent, a gain
+        of 3.9 percent in exchange for a codebook, a variable-length parse, and
+        the loss of the one-character-to-one-nibble correspondence that makes
+        error containment simple. This document therefore specifies the
+        fixed-length code as mandatory and relegates the Varn construction to
+        <xref target="app-varn"/> as an optional extension. Deployments
+        considering it should note that 3.9 percent of a 7 bit/s link is 0.28
+        bit/s.</t>
+
+        <t>For comparison, an unconstrained on-off keyed binary stream at one
+        dot unit per bit would achieve 16.67 bit/s at the same keying speed,
+        1.97 times the Morse capacity bound. The entire cost of Morse
+        legibility, measured end to end, is therefore a factor of approximately
+        two.</t>
+
+      </section>
+
+      <section anchor="errors"><name>Error Characteristics</name>
+
+        <t>A Morse link presents a failure profile unlike that of the digital
+        bearers for which most IP adaptation layers were designed, and NDAS is
+        shaped by it.</t>
+
+        <dl newline="false" spacing="normal">
+          <dt>No forward error correction.</dt>
+          <dd>Morse carries none. A single misread element corrupts one symbol,
+          which is four or five payload bits. The Morse mapping therefore makes
+          a frame check sequence mandatory (<xref target="integrity"/>), whereas
+          the JS8 and JTTY mappings can rely on the bearer's own cyclic
+          redundancy check and forward error correction.</dd>
+
+          <dt>Errors are bursty and are usually deletions or insertions, not
+          substitutions.</dt>
+          <dd>The dominant impairments are selective fading, which removes a run
+          of characters entirely, and atmospheric noise, which inserts spurious
+          elements. Both change the <em>number</em> of received symbols. Because
+          the Morse mapping infers PDU length from the symbol count
+          (<xref target="padding"/>), a deletion or insertion is detected as a
+          length inconsistency or a frame check failure rather than being
+          silently accepted.</dd>
+
+          <dt>Loss is correlated over tens of seconds.</dt>
+          <dd>Ionospheric fading on an HF path has a coherence time of seconds
+          to tens of seconds. At 7 bit/s a fade of ten seconds destroys roughly
+          nine octets, which may be an entire fragment. Retransmission of a
+          fragment during the same fade is wasted, so the retransmission timers
+          of <xref target="timers"/> are deliberately long and randomized.</dd>
+
+          <dt>Availability is scheduled by physics, not by the link layer.</dt>
+          <dd>An HF path opens and closes with the diurnal and seasonal
+          behaviour of the ionosphere. An NDAS link may be unavailable for
+          twelve hours and then available for four. An implementation MUST NOT
+          treat prolonged unreachability as a permanent failure, and MUST NOT
+          tear down link state on inactivity alone; see
+          <xref target="timers"/>.</dd>
+
+          <dt>The channel is shared with humans.</dt>
+          <dd>Morse sub-bands are occupied by operators conducting
+          conversations. An NDAS station is a guest there. Channel access
+          (<xref target="access"/>) is accordingly conservative, and the
+          transmission of NDAS PDUs is subject to a hard duty-cycle cap.</dd>
+        </dl>
+
+      </section>
+
+    </section>
+
+    <!-- ============================================================ -->
+    <section anchor="ndas"><name>The Narrowband Datagram Adaptation Sublayer</name>
+
+      <t>NDAS sits between IP and a bearer mapping. It is specified here once
+      and reused unchanged by <xref target="I-D.pesce-ndas-js8"/> and
+      <xref target="I-D.pesce-ndas-jtty"/>.</t>
+
+      <section anchor="model"><name>Model</name>
+
+        <artwork type="ascii-art" align="center"><![CDATA[
+      +-------------------------------------------------+
+      |     IPv4  (via a host network interface)        |
+      +-------------------------------------------------+
+      |  NDAS  header compression                       |
+      |        fragmentation and reassembly             |
+      |        PDU framing and frame check sequence     |
+      |        link control, ARQ, identification        |
+      +-------------------------------------------------+
+      |  Mapping:  Morse  |  JS8  |  JTTY              |
+      +-------------------------------------------------+
+      |  Bearer:   keyer / audio codec / SDR            |
+      +-------------------------------------------------+
+]]></artwork>
+
+        <t>The service NDAS offers upward is an unreliable, unordered,
+        connectionless datagram service with a configured MTU
+        (<xref target="mtu"/>), suitable for presentation to the host as a
+        point-to-point network interface. The service NDAS requires downward
+        from a mapping is the ability to transmit an octet string of a
+        mapping-determined maximum length, to be told when transmission has
+        completed, and to be delivered received octet strings together with an
+        indication of whether the mapping's own integrity check (if any)
+        passed.</t>
+
+        <t>NDAS does not provide ordering, and provides reliability only when
+        the optional ARQ profile of <xref target="arq"/> is enabled.</t>
+
+      </section>
+
+      <section anchor="pdu"><name>PDU Format</name>
+
+        <t>Every NDAS PDU consists of a header, an optional payload, and a
+        frame check sequence whose presence and width are determined by the
+        header and the mapping. Two header forms exist. The discriminator is
+        the most significant bit of the first octet.</t>
+
+        <section anchor="short-header"><name>Short Header</name>
+
+          <t>The short header is one octet and carries user data. It is the
+          common case, and its one-octet size is the principal reason NDAS is
+          usable at all at these rates.</t>
+
+          <artwork type="ascii-art" align="center"><![CDATA[
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | 0 |  C    |  LID  |    SEQ    |
+   +---+---+---+---+---+---+---+---+
+]]></artwork>
+
+          <dl newline="false" spacing="normal">
+            <dt>bit 0</dt>
+            <dd>Set to 0, identifying the short header.</dd>
+
+            <dt>C (bits 1-2), Continuation</dt>
+            <dd>
+              <dl newline="false" spacing="compact">
+                <dt>0b00 SOLE</dt><dd>The payload is a complete datagram.</dd>
+                <dt>0b01 FIRST</dt><dd>The payload is the first fragment of a
+                datagram. Receipt discards any reassembly already in progress
+                on this link.</dd>
+                <dt>0b10 MORE</dt><dd>An intermediate fragment.</dd>
+                <dt>0b11 LAST</dt><dd>The final fragment.</dd>
+              </dl>
+            </dd>
+
+            <dt>LID (bits 3-4), Link Identifier</dt>
+            <dd>Identifies the link. 0b00 is reserved for unassociated and
+            broadcast traffic; 0b01 through 0b11 identify established links
+            (<xref target="link-setup"/>).</dd>
+
+            <dt>SEQ (bits 5-7), Sequence</dt>
+            <dd>For C = FIRST, MORE, or LAST, the zero-based index of this
+            fragment within the datagram. For C = SOLE, SEQ MUST be sent as 0
+            and MUST be ignored on receipt.</dd>
+          </dl>
+
+          <t>For C = SOLE or FIRST, the first four bits of the payload are the
+          IP version number, so no payload type field is needed: 0b0100
+          indicates IPv4, the only version this document carries
+          (<xref target="scope"/>). A receiver MUST discard a SOLE or FIRST
+          PDU whose first payload nibble is not 4. Compressed payloads use the long header
+          (<xref target="long-header"/>), where the compression rule
+          identifier is carried explicitly.</t>
+
+        </section>
+
+        <section anchor="long-header"><name>Long Header</name>
+
+          <t>The long header is two octets and carries control PDUs and
+          compressed data PDUs.</t>
+
+          <artwork type="ascii-art" align="center"><![CDATA[
+  0   1   2   3   4   5   6   7     8   9  10  11  12  13  14  15
++---+---+---+---+---+---+---+---+ +---+---+---+---+---+---+---+---+
+| 1 |        TYPE       |  LID  | |     SEQ       |     PARAM     |
++---+---+---+---+---+---+---+---+ +---+---+---+---+---+---+---+---+
+]]></artwork>
+
+          <dl newline="false" spacing="normal">
+            <dt>bit 0</dt>
+            <dd>Set to 1, identifying the long header.</dd>
+            <dt>TYPE (bits 1-5)</dt>
+            <dd>PDU type, from <xref target="tbl-types"/>.</dd>
+            <dt>LID (bits 6-7)</dt>
+            <dd>As for the short header.</dd>
+            <dt>SEQ (bits 8-11)</dt>
+            <dd>Type-specific. For the compressed data types it is the fragment
+            index, as in the short header, and values 8 through 15 MUST NOT be
+            used. For control types it is as defined per type.</dd>
+            <dt>PARAM (bits 12-15)</dt>
+            <dd>Type-specific.</dd>
+          </dl>
+
+        </section>
+
+        <section anchor="types"><name>PDU Types</name>
+
+          <table anchor="tbl-types">
+            <name>NDAS PDU types</name>
+            <thead>
+              <tr><th align="right">TYPE</th><th>Name</th><th>PARAM</th><th>Reference</th></tr>
+            </thead>
+            <tbody>
+              <tr><td align="right">0</td><td>Reserved</td><td>-</td><td>MUST NOT be sent; discard on receipt</td></tr>
+              <tr><td align="right">1</td><td>BEACON</td><td>capability</td><td><xref target="beacon"/></td></tr>
+              <tr><td align="right">2</td><td>HELLO</td><td>profile</td><td><xref target="link-setup"/></td></tr>
+              <tr><td align="right">3</td><td>HELLO-ACK</td><td>profile</td><td><xref target="link-setup"/></td></tr>
+              <tr><td align="right">4</td><td>ACK</td><td>reserved</td><td><xref target="arq"/></td></tr>
+              <tr><td align="right">5</td><td>NAK</td><td>reserved</td><td><xref target="arq"/></td></tr>
+              <tr><td align="right">6</td><td>KEEPALIVE</td><td>reserved</td><td><xref target="timers"/></td></tr>
+              <tr><td align="right">7</td><td>CSOLE</td><td>rule ID</td><td><xref target="compression"/></td></tr>
+              <tr><td align="right">8</td><td>CFIRST</td><td>rule ID</td><td><xref target="compression"/></td></tr>
+              <tr><td align="right">9</td><td>CMORE</td><td>rule ID</td><td><xref target="compression"/></td></tr>
+              <tr><td align="right">10</td><td>CLAST</td><td>rule ID</td><td><xref target="compression"/></td></tr>
+              <tr><td align="right">11</td><td>ABORT</td><td>reason</td><td><xref target="abort"/></td></tr>
+              <tr><td align="right">12</td><td>ID</td><td>reserved</td><td><xref target="reg-id"/></td></tr>
+              <tr><td align="right">13</td><td>ECHO</td><td>reserved</td><td><xref target="echo"/></td></tr>
+              <tr><td align="right">14</td><td>ECHO-REPLY</td><td>reserved</td><td><xref target="echo"/></td></tr>
+              <tr><td align="right">15</td><td>MAP</td><td>length</td><td><xref target="addressing"/></td></tr>
+              <tr><td align="right">16-30</td><td>Unassigned</td><td>-</td><td>-</td></tr>
+              <tr><td align="right">31</td><td>ESCAPE</td><td>-</td><td><xref target="escape"/></td></tr>
+            </tbody>
+          </table>
+
+          <t>A receiver that does not recognize a TYPE MUST discard the PDU
+          without generating a response, and MUST NOT treat the unknown type as
+          an error for the purposes of link maintenance. This permits the type
+          space to be extended without negotiation.</t>
+
+        </section>
+
+        <section anchor="escape"><name>The ESCAPE Type</name>
+
+          <t>TYPE 31 reserves a one-octet extension space for future use. In an
+          ESCAPE PDU the first payload octet is an extended type and the
+          remainder is type-specific. No extended types are defined by this
+          document. An implementation that receives an ESCAPE PDU with an
+          unrecognized extended type MUST discard it silently.</t>
+
+        </section>
+
+      </section>
+
+      <section anchor="integrity"><name>Integrity</name>
+
+        <t>NDAS appends a frame check sequence (FCS) to every PDU. Its width
+        depends on the PDU type, so that the frequently sent and
+        latency-sensitive control PDUs do not pay for an integrity check wider
+        than their payload:</t>
+
+        <ul spacing="normal">
+          <li>PDUs with a long header and TYPE in {ACK, NAK, KEEPALIVE, ID,
+          ECHO, ECHO-REPLY} use an 8-bit FCS.</li>
+          <li>All other PDUs use a 16-bit FCS.</li>
+        </ul>
+
+        <t>Because the type is carried in the header, which precedes the FCS, a
+        receiver always knows the FCS width before it needs it.</t>
+
+        <t>The 16-bit FCS is CRC-16/CCITT-FALSE: generator polynomial
+        x^16 + x^12 + x^5 + 1 (0x1021), initial value 0xFFFF, most significant
+        bit first, no final inversion, no reflection. The 8-bit FCS is
+        CRC-8/AUTOSAR: generator polynomial x^8 + x^5 + x^3 + x^2 + x + 1
+        (0x2F), initial value 0xFF, most significant bit first, final XOR 0xFF,
+        no reflection. The latter has Hamming distance 4 for data words up to
+        119 bits <xref target="Koopman"/>, and only 2 beyond. That covers every
+        ACK, NAK, KEEPALIVE, ECHO and ECHO-REPLY PDU, with or without the
+        authenticator of <xref target="sec-auth"/>, but not every ID PDU: an
+        ID PDU whose call sign exceeds twelve characters, or eight characters
+        when the authenticator is present, is longer than 119 bits and is
+        protected only to Hamming distance 2.</t>
+
+        <t>The FCS is computed over the header and payload, and is transmitted
+        after the payload.</t>
+
+        <t>A mapping MAY declare the NDAS FCS redundant where the bearer
+        provides an equivalent or stronger check. The Morse mapping MUST NOT do
+        so: Morse provides no integrity check of its own. The JS8 mapping
+        omits the NDAS FCS in its default profiles, because each JS8 frame
+        carries a 12-bit cyclic redundancy check beneath a forward error
+        correcting code. The JTTY mapping retains the NDAS FCS even though
+        its frames are similarly protected, because JTTY does not mark the
+        start of a transmission and the loss of a first frame is otherwise
+        undetectable. See the respective documents.</t>
+
+        <t>A receiver MUST silently discard any PDU whose FCS does not verify,
+        and MUST NOT emit any response to it, a NAK included, whether it
+        appears to be a data PDU or a control PDU, since the LID and TYPE
+        fields of a corrupted PDU cannot be trusted. Where ARQ is enabled, the
+        lost fragment is reported by the ACK sent on T_frag expiry
+        (<xref target="arq"/>).</t>
+
+      </section>
+
+      <section anchor="frag"><name>Fragmentation and Reassembly</name>
+
+        <t>A datagram that does not fit in one PDU is divided into fragments.
+        The first carries C = FIRST (or TYPE = CFIRST) with SEQ = 0,
+        intermediate fragments carry MORE (CMORE) with SEQ incrementing by one,
+        and the last carries LAST (CLAST).</t>
+
+        <t>A datagram MUST NOT be divided into more than eight fragments. SEQ is
+        therefore the absolute fragment index rather than a wrapping counter,
+        which has three useful consequences: a receiver can detect any
+        combination of losses, a selective acknowledgement is exactly one octet,
+        and a retransmitted fragment is idempotent.</t>
+
+        <t>At most one datagram may be in flight per link in each direction.
+        This is a deliberate restriction. A single datagram occupies the link
+        for tens of seconds to several minutes
+        (<xref target="tbl-latency"/>); pipelining a second datagram behind it
+        would add complexity for no measurable gain, and would require a
+        datagram identifier field whose cost is not justified. Receipt of a
+        FIRST or CFIRST PDU therefore terminates any reassembly already in
+        progress on that link, and the terminated partial datagram MUST be
+        discarded.</t>
+
+        <t>A reassembly is complete when fragments 0 through n have all been
+        received, fragment 0 carried FIRST or CFIRST, fragment n carried LAST or
+        CLAST, and no index in between is missing. The reassembled octet string
+        is the concatenation of the fragment payloads in index order. All
+        fragments of one datagram MUST use the same header form and, for
+        compressed datagrams, the same rule identifier; a receiver MUST discard
+        the reassembly if this is violated.</t>
+
+        <t>An incomplete reassembly MUST be discarded when the reassembly timer
+        of <xref target="timers"/> expires. A receiver MUST NOT deliver a
+        partially reassembled datagram upward under any circumstances.</t>
+
+        <t>Fragments of a datagram SHOULD be transmitted in ascending index
+        order. A receiver MUST accept them in any order once the FIRST or
+        CFIRST fragment of the datagram has been received.</t>
+
+        <t>A receiver MUST discard a MORE, LAST, CMORE or CLAST fragment for
+        which no FIRST or CFIRST has been received, rather than allocating
+        reassembly state for it; this is a resource-exhaustion guard and is
+        restated in <xref target="sec-dos"/>. The two requirements interact: a
+        datagram whose first fragment is lost is lost in its entirety, even if
+        every other fragment arrives. This is accepted deliberately. On a serial
+        half-duplex bearer the fragments of one datagram cannot overtake each
+        other, so a MORE arriving before its FIRST means the FIRST was lost, and
+        in that case the datagram cannot be reassembled in any event: the
+        receiver would not know how many fragments to expect, nor the header
+        form or compression rule, both of which the first fragment
+        establishes.</t>
+
+      </section>
+
+      <section anchor="compression"><name>Static Context Header Compression</name>
+
+        <t>Header compression is not an optimization on an NDAS link; it is the
+        difference between a usable link and an unusable one. A minimal IPv4 and
+        UDP header pair is 28 octets. At the 7.11 bit/s of
+        <xref target="tbl-capacity"/> those headers alone take 31.5 seconds,
+        before any payload. Compressed to one octet they take 1.1
+        seconds.</t>
+
+        <t>NDAS uses a static-context scheme in the manner of
+        <xref target="RFC8724"/>: both ends hold an identical, out-of-band
+        provisioned set of rules, each rule describing a header pattern and
+        which fields are elided. Nothing is negotiated on the air and, with one
+        exception, no state is built from observed traffic, so a rule remains
+        usable after an outage of arbitrary length. The exception is rule 3
+        (<xref target="rule3"/>), whose send-delta fields are coded against the
+        previous segment of the flow. It is confined to that rule, and a
+        station that has lost that state stops using rule 3 until the next SYN
+        segment re-establishes it. This is a better fit than
+        the differential compression of <xref target="RFC1144"/>, which depends
+        on the decompressor having seen the previous packet of the flow and
+        resynchronizes by falling back to an uncompressed header -- at these
+        rates, an expensive event.</t>
+
+        <t>A rule is identified by a four-bit rule identifier carried in the
+        PARAM field of the CSOLE, CFIRST, CMORE, and CLAST types. Rule
+        identifier 0 is reserved and MUST NOT be used on the air; a compressed
+        PDU bearing rule identifier 0 MUST be discarded. Rule identifiers 1
+        through 3 are assigned by this document and MUST be implemented. Rule
+        identifiers 4 through 11 are assigned through the registry of
+        <xref target="iana-rules"/> to rules specified in publicly available
+        documents. Rule identifiers 12 through 15 are available for local
+        provisioning and have no interoperable meaning. A compressed PDU
+        bearing a rule identifier that the receiver has not provisioned MUST be
+        discarded.</t>
+
+        <t>Compression proceeds field by field. For each field the rule
+        specifies one of five actions. The first four are a subset of those in
+        <xref target="RFC8724"/> Section 7.4; the fifth is used only by rule
+        3:</t>
+
+        <dl newline="false" spacing="normal">
+          <dt>elide-fixed</dt>
+          <dd>The field has a value fixed by the rule. It is not transmitted.
+          The decompressor restores the rule's value. A compressor MUST NOT
+          apply the rule to a packet whose field value differs.</dd>
+          <dt>elide-computed</dt>
+          <dd>The field is not transmitted and the decompressor recomputes it
+          from the reconstructed packet. Used for lengths and checksums.</dd>
+          <dt>send-value</dt>
+          <dd>The field is transmitted verbatim, in header order.</dd>
+          <dt>send-lsb(k)</dt>
+          <dd>The low-order k bits of the field are transmitted; the
+          decompressor takes the remaining high-order bits from the rule.</dd>
+          <dt>send-delta(k)</dt>
+          <dd>The difference, modulo 2^32, between the field's value and the
+          value of the same field in the previous segment of the same flow in
+          the same direction is transmitted as a k-bit unsigned integer. The
+          decompressor adds it, modulo 2^32, to the value it holds for that
+          field and then holds the result. A compressor MUST NOT apply the
+          rule to a packet whose difference does not fit in k bits, or when it
+          holds no previous value. The previous value is taken from the most
+          recent segment of the flow in that direction, whether that segment
+          was sent compressed or uncompressed.</dd>
+        </dl>
+
+        <t>Transmitted residues are concatenated with no padding between them,
+        most significant bit first, and the result is padded on the right with
+        zero bits to an octet boundary. The decompressor knows each residue's
+        width from the rule, so no length fields are needed.</t>
+
+        <t>The three mandatory rules are specified in
+        <xref target="app-rules"/>. In summary, with sizes in octets:</t>
+
+        <table anchor="tbl-rules">
+          <name>Mandatory compression rules</name>
+          <thead>
+            <tr><th align="right">ID</th><th>Headers</th>
+                <th align="right">Uncompressed</th><th align="right">Residue</th></tr>
+          </thead>
+          <tbody>
+            <tr><td align="right">1</td><td>IPv4 + UDP, both endpoints and ports in context</td><td align="right">28</td><td align="right">0</td></tr>
+            <tr><td align="right">2</td><td>IPv4 + ICMP Echo, endpoints in context</td><td align="right">28</td><td align="right">5</td></tr>
+            <tr><td align="right">3</td><td>IPv4 + TCP, five-tuple in context, delta-coded sequence numbers; not for SYN segments</td><td align="right">40</td><td align="right">5</td></tr>
+          </tbody>
+        </table>
+
+        <t>A compressor MUST verify that a candidate rule's elide-fixed fields
+        all match before applying it, and MUST fall back to an uncompressed
+        short-header PDU if no rule matches. A decompressor MUST verify that
+        the reconstructed packet is internally consistent -- that lengths agree
+        with the received residue size and that any transmitted checksum
+        verifies -- and MUST discard the packet otherwise.</t>
+
+        <t>Compression is applied before fragmentation, so a compressed
+        datagram is fragmented across CFIRST, CMORE and CLAST PDUs that all
+        carry the same rule identifier.</t>
+
+      </section>
+
+      <section anchor="link-setup"><name>Link Establishment and Link Identifiers</name>
+
+        <t>An amateur call sign is typically six to eight characters and,
+        encoded as US-ASCII in M-OPT16, two symbols per character, costs some
+        85 to 135 dot units, 5 to 8 seconds at 20 WPM. A source and a
+        destination call sign in every PDU would add between a third and a
+        half to the airtime of a short datagram such as the first worked case
+        of <xref target="perf"/>. NDAS therefore carries no addresses in data
+        PDUs and instead binds a two-bit Link Identifier to a peer call sign
+        during link establishment.</t>
+
+        <t>LID 0 is reserved. PDUs sent with LID 0 are unassociated: they are
+        processed without reference to link state, and only the BEACON, HELLO,
+        ID and MAP types, and a HELLO-ACK or ABORT answering a HELLO, may use
+        it. A link uses one LID, from 1 through 3, in both directions. Because
+        data PDUs carry no addresses, a LID MUST identify at most one peer at
+        each of the two stations, and it is agreed as follows. The station
+        sending HELLO proposes in PROPLID a LID that it is not using for any
+        other link. The responder confirms it by returning the same value in
+        PROPLID of its HELLO-ACK if the responder is not using that LID for a
+        link to another station, and otherwise overrides it by returning a LID
+        it is not using. If the responder has no LID free, it MUST answer with
+        ABORT, reason 4 (LID conflict). If the LID returned in a HELLO-ACK is
+        one the initiator is using for a link to another station, the
+        initiator MUST send ABORT, reason 4, and MAY retry with a fresh HELLO.
+        Once the HELLO-ACK is accepted, both stations use the agreed LID in
+        every PDU of the link.</t>
+
+        <t>HELLO and HELLO-ACK payloads are:</t>
+
+        <artwork type="ascii-art" align="center"><![CDATA[
+   +--------+--------+----------------+----------------+
+   | PROPLID| CALLLEN|  call sign ... |  MTU (2 octets)|
+   +--------+--------+----------------+----------------+
+       4 b     4 b      CALLLEN octets      16 b
+]]></artwork>
+
+        <dl newline="false" spacing="normal">
+          <dt>PROPLID</dt>
+          <dd>In HELLO, the LID the sender proposes for this link. In
+          HELLO-ACK, the LID the responder confirms or substitutes, which both
+          stations then use. A receiver takes the LID of the link from
+          PROPLID, not from the header of the HELLO or HELLO-ACK, which MAY
+          carry LID 0.</dd>
+          <dt>CALLLEN</dt>
+          <dd>Length in octets of the sender's call sign, 1 to 15.</dd>
+          <dt>call sign</dt>
+          <dd>The sender's call sign in uppercase US-ASCII. The slant
+          <tt>/</tt> is permitted.</dd>
+          <dt>MTU</dt>
+          <dd>The largest datagram the sender is willing to reassemble, in
+          octets. See <xref target="mtu"/>.</dd>
+        </dl>
+
+        <t>The PARAM field of HELLO and HELLO-ACK carries the profile
+        identifier the sender proposes to use for its own transmissions. Profile
+        identifiers for the Morse mapping are in <xref target="tbl-profiles"/>.
+        A station that receives a HELLO proposing a profile it does not support
+        MUST respond with ABORT and reason 2.</t>
+
+        <t>Link state MUST be retained across bearer outages of arbitrary
+        length. A station MUST NOT discard link state because no PDU has been
+        received for some period; see <xref target="timers"/>. Link state is
+        discarded on receipt of an ABORT for that LID, on receipt of a HELLO
+        from the same peer (which replaces it), or by local administrative
+        action.</t>
+
+        <t>A station MAY be preconfigured with link state, in which case no
+        HELLO exchange is required. This is the RECOMMENDED mode of operation
+        for a pre-arranged point-to-point link, because it removes a round trip
+        that costs minutes.</t>
+
+      </section>
+
+      <section anchor="beacon"><name>BEACON</name>
+
+        <t>A BEACON announces a station's presence, call sign, location and
+        capabilities. It is sent with LID 0. Its payload is:</t>
+
+        <artwork type="ascii-art" align="center"><![CDATA[
+   +--------+----------------+----------------+
+   | CALLLEN|  call sign ... |  grid (4 or 6) |
+   +--------+----------------+----------------+
+]]></artwork>
+
+        <t>where <tt>grid</tt> is a Maidenhead locator of four or six
+        characters, distinguished by the payload length. The PARAM field is a
+        capability bitmap:</t>
+
+        <table anchor="tbl-cap">
+          <name>BEACON capability bits in PARAM</name>
+          <thead><tr><th align="right">Bit</th><th>Meaning when set</th></tr></thead>
+          <tbody>
+            <tr><td align="right">12</td><td>Station will accept HELLO.</td></tr>
+            <tr><td align="right">13</td><td>Station implements the ARQ profile of <xref target="arq"/>.</td></tr>
+            <tr><td align="right">14</td><td>Station is a gateway (<xref target="addressing"/>).</td></tr>
+            <tr><td align="right">15</td><td>Station is unattended, i.e. under automatic control.</td></tr>
+          </tbody>
+        </table>
+
+        <t>A BEACON MUST NOT be sent more often than once per 600 seconds on
+        any one band. Beaconing is the behaviour most likely to make an NDAS
+        station an unwelcome occupant of a shared sub-band, and implementations
+        SHOULD default to not beaconing at all on a pre-arranged link.</t>
+
+      </section>
+
+      <section anchor="addressing"><name>IP Addressing and the MAP PDU</name>
+
+        <t>An NDAS interface is a point-to-point interface. The Address
+        Resolution Protocol <xref target="RFC826"/> MUST NOT be run over an
+        NDAS link: there are no link-layer addresses to resolve, its broadcast
+        request has nothing to map onto, and its timers are wrong by three
+        orders of magnitude. Implementations MUST configure the peer's
+        addresses statically, or learn them from the MAP PDU.</t>
+
+        <t>A MAP PDU advertises the IP prefixes reachable through the sending
+        station. PARAM carries the number of entries, 1 to 15. Each entry
+        is:</t>
+
+        <artwork type="ascii-art" align="center"><![CDATA[
+   +--------+--------+--------------------------+
+   |  AF    | PLEN   |  prefix, ceil(PLEN/8) oct|
+   +--------+--------+--------------------------+
+       4 b     8 b
+]]></artwork>
+
+        <t>AF is 4, for IPv4; entries with any other value MUST be discarded.
+        PLEN is the prefix length in bits. The prefix is sent in
+        ceil(PLEN/8) octets with trailing bits zero. Entries are concatenated
+        with no inter-entry padding and the whole payload is zero-padded to an
+        octet boundary.</t>
+
+        <t>Deployments on amateur allocations SHOULD use addresses from the
+        AMPRNet space coordinated for amateur use (44.0.0.0/9 and
+        44.128.0.0/10), or <xref target="RFC1918"/> space where no external
+        reachability is intended. Globally routable addressing on an NDAS
+        link is possible but interacts badly with the traffic policy
+        requirements of <xref target="reg-content"/>, because it invites traffic
+        the operator cannot inspect.</t>
+
+      </section>
+
+      <section anchor="mtu"><name>MTU</name>
+
+        <t>The NDAS MTU is the largest IPv4 datagram a station will
+        reassemble, advertised in HELLO. The default MUST be 128 octets. A
+        station MUST NOT advertise an MTU below 68 octets, the datagram size
+        that <xref target="RFC791"/> requires every link to carry without
+        further fragmentation. The upper bound is set by the bearer mapping:
+        eight times the largest fragment payload the mapping can carry. The
+        Morse mapping places no structural limit on PDU length, so for Morse
+        the bound is the practical one discussed below.</t>
+
+        <t>The default is far below the 576 octets that <xref target="RFC791"/>
+        requires an IPv4 host to be able to receive. That requirement applies
+        end to end at the IP layer and is met by IP fragmentation and
+        reassembly at the hosts, not by NDAS: a 576-octet datagram offered to a
+        128-octet interface is fragmented by IP and reassembled by its
+        destination.</t>
+
+        <t>Setting the interface MTU high so that IP need never fragment is a
+        mistake, and implementations SHOULD refuse to set it above 576 octets
+        without an explicit operator override. A single 576-octet datagram
+        monopolizes the link for nearly 11 minutes at 7.11 bit/s, during which
+        no control PDU, acknowledgement or station identification can be sent
+        -- longer than the ten-minute identification interval of
+        <xref target="reg-id"/> -- and any fade longer than
+        the retransmission budget wastes the whole transfer. Applications SHOULD be configured to
+        keep datagrams within one PDU where possible. The RECOMMENDED
+        configuration is an interface MTU of 128 octets with compression rules
+        provisioned for the expected flows, which yields an unfragmented PDU for
+        a typical datagram.</t>
+
+      </section>
+
+      <section anchor="timers"><name>Timers</name>
+
+        <t>Every timer in NDAS is between two and four orders of magnitude
+        longer than its equivalent in a conventional link layer. The values
+        below are defaults; all MUST be configurable. T_pdu denotes the airtime
+        of the PDU in question, computed from the mapping and the keying speed,
+        and T_turn denotes the transmit-to-receive turnaround of the station,
+        which for a transceiver switched by a control line is under 100 ms and
+        for a manually operated station may be seconds.</t>
+
+        <table anchor="tbl-timers">
+          <name>NDAS timers</name>
+          <thead>
+            <tr><th>Timer</th><th>Default</th><th>Purpose</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>T_ack</td><td>max(30 s, 2 * T_pdu + 2 * T_turn)</td>
+                <td>Wait for ACK before retransmitting (ARQ only).</td></tr>
+            <tr><td>T_retry</td><td>T_ack, then 2 * T_ack, then 4 * T_ack</td>
+                <td>Binary exponential retransmission backoff.</td></tr>
+            <tr><td>N_retry</td><td>3</td>
+                <td>Retransmissions before the datagram is abandoned.</td></tr>
+            <tr><td>T_frag</td><td>max(120 s, 4 * T_pdu)</td>
+                <td>Maximum gap between fragments of one datagram.</td></tr>
+            <tr><td>T_reasm</td><td>max(900 s, 24 * T_pdu), T_pdu being the airtime of the largest fragment</td>
+                <td>Lifetime of a partial reassembly.</td></tr>
+            <tr><td>T_id</td><td>540 s</td>
+                <td>Station identification interval; see <xref target="reg-id"/>.</td></tr>
+            <tr><td>T_beacon</td><td>disabled; if enabled, 600 s minimum</td>
+                <td>BEACON interval.</td></tr>
+            <tr><td>T_keepalive</td><td>disabled</td>
+                <td>KEEPALIVE interval. Not needed and not recommended.</td></tr>
+            <tr><td>T_linkstate</td><td>infinite</td>
+                <td>Link state lifetime. MUST NOT be finite by default.</td></tr>
+          </tbody>
+        </table>
+
+        <t>T_reasm is sized so that the largest datagram the MTU admits, eight
+        fragments, can complete within it at the default 50 percent duty cycle
+        of <xref target="access"/> with half as much again in margin: eight
+        fragments at that duty cycle occupy at least 16 * T_pdu of elapsed
+        time. At the default MTU the 900-second floor governs; a datagram of
+        128 octets sent as eight fragments needs about seven minutes at 20 WPM
+        in M-OPT16.</t>
+
+        <t>T_retry MUST be randomized by multiplying it by a factor drawn
+        uniformly from the interval [1.0, 1.5]. Fading on an HF path is
+        correlated over seconds to tens of seconds, so deterministic
+        retransmission tends to place every attempt inside the same fade.</t>
+
+        <t>T_linkstate deserves emphasis. A conventional link layer treats
+        prolonged silence as failure. On an HF path, twelve hours of silence
+        followed by a working link is the normal diurnal pattern, and an
+        implementation that tears down state on inactivity will spend its
+        available propagation window re-establishing links instead of moving
+        data. Link state MUST persist across process restarts and SHOULD be
+        written to non-volatile storage.</t>
+
+      </section>
+
+      <section anchor="access"><name>Channel Access</name>
+
+        <t>An NDAS station shares its sub-band with human operators and other
+        automated stations. It MUST implement the following, in order, before
+        every transmission.</t>
+
+        <ol spacing="normal">
+          <li><strong>Listen before transmit.</strong> Observe the intended
+          channel for at least T_lbt = 5 seconds, or 2 seconds on a link where
+          both stations are under human supervision. If energy above the
+          configured threshold is present, defer.</li>
+          <li><strong>Random deferral.</strong> On deferral, wait a period drawn
+          uniformly from [T_lbt, 4 * T_lbt] and repeat. After eight consecutive
+          deferrals, report the channel as unavailable upward and stop.</li>
+          <li><strong>Duty cycle.</strong> Transmit for no more than D percent
+          of any 600-second window, D defaulting to 50 and never exceeding the
+          lower of the regulatory limit and the transmitter's thermal rating. An
+          implementation MUST enforce this even when the upper layer offers more
+          traffic.</li>
+          <li><strong>Turnaround discipline.</strong> After transmitting, remain
+          in receive for at least T_turn + 2 seconds before transmitting
+          again, so that the peer has an opportunity to respond.</li>
+        </ol>
+
+        <t>Collision detection is not possible: the station cannot hear while
+        transmitting, and a transmission takes minutes. Collisions are therefore
+        detected only as integrity failures, and are mitigated by the deferral
+        and randomization above. Implementations MUST NOT attempt to shorten
+        T_lbt to improve throughput; the shared-channel cost of doing so is
+        borne entirely by others.</t>
+
+        <t>An implementation MUST provide the operator with an immediate,
+        unconditional means of inhibiting transmission, and MUST cease
+        transmitting within one character of its assertion. Under the rules of
+        most administrations the operator is legally responsible for every
+        emission; a station that cannot be stopped promptly cannot lawfully be
+        operated.</t>
+
+      </section>
+
+      <section anchor="arq"><name>Optional ARQ Profile</name>
+
+        <t>Reliability is OPTIONAL and is off by default. When both stations
+        advertise bit 13 in a BEACON, or agree by configuration, the following
+        selective-repeat profile applies to data PDUs.</t>
+
+        <t>An ACK PDU acknowledges the current datagram. Its payload is one
+        octet, a bitmap in which bit i, counted from the most significant,
+        indicates that fragment i was received with a valid FCS. For an
+        unfragmented datagram the sender of the ACK sets the most significant
+        bit only. SEQ in the ACK header MUST be 0 and MUST be ignored.</t>
+
+        <t>A NAK PDU requests retransmission and carries the same one-octet
+        bitmap with the sense inverted: a set bit requests fragment i. A NAK is
+        a hint; an implementation MAY omit NAK entirely and rely on T_ack
+        expiry.</t>
+
+        <t>A receiver with ARQ enabled MUST send an ACK after the LAST or CLAST
+        fragment of a datagram, and MUST send an ACK on T_frag expiry reporting
+        what it has. A sender retransmits only the fragments not acknowledged.
+        After N_retry retransmissions of the same fragment set, the sender
+        abandons the datagram and discards it; it MUST NOT signal this to the
+        upper layer other than by not delivering the datagram, since IP is
+        permitted to lose packets.</t>
+
+        <t>ARQ roughly halves goodput on a link with few errors, because every
+        datagram now costs a turnaround and an acknowledgement, and the
+        turnaround is where the human-supervised station spends its time. It
+        earns its cost only where the error rate is high and the upper layer
+        cannot retransmit cheaply. The RECOMMENDED configuration is ARQ
+        disabled, with reliability provided end to end by the transport chosen
+        per <xref target="transport-guidance"/>.</t>
+
+      </section>
+
+      <section anchor="echo"><name>ECHO and ECHO-REPLY</name>
+
+        <t>ECHO and ECHO-REPLY provide a link-layer reachability test that does
+        not depend on IP being configured, which is useful during commissioning.
+        The payload is 0 to 8 opaque octets, returned verbatim in the
+        ECHO-REPLY. A station MUST NOT send ECHO more than once per 120 seconds
+        per link, and MAY decline to answer ECHO when its duty cycle budget is
+        exhausted.</t>
+
+      </section>
+
+      <section anchor="abort"><name>ABORT</name>
+
+        <t>ABORT discards link state. PARAM is a reason code: 0 unspecified,
+        1 administrative shutdown, 2 profile not supported, 3 MTU unacceptable,
+        4 LID conflict, 5 traffic policy violation
+        (<xref target="reg-content"/>), 6 through 15 unassigned. ABORT has no
+        payload and is not acknowledged. A station MUST tolerate the loss of an
+        ABORT, which is why link state is also discarded on receipt of a fresh
+        HELLO.</t>
+
+      </section>
+
+    </section>
+
+    <!-- ============================================================ -->
+    <section anchor="mse"><name>The Morse Mapping</name>
+
+      <t>This section specifies how an NDAS PDU becomes a sequence of Morse
+      characters. The mapping is named MSE, the Morse Symbol Encoding.</t>
+
+      <section anchor="alphabets"><name>Data Alphabets</name>
+
+        <t>Payload bits are carried in letters and figures. Punctuation is not
+        used, for the reasons given in <xref target="morse-code"/>. Three
+        alphabets are defined. In each, the character at index i carries the
+        value i, and the index ordering is by ascending cost with ties broken
+        alphabetically, which makes the tables reproducible from
+        <xref target="app-costs"/> without consulting this document.</t>
+
+        <section anchor="m-hex"><name>M-HEX</name>
+
+          <t>M-HEX maps four bits to one of the sixteen hexadecimal digits
+          <tt>0123456789ABCDEF</tt> in the obvious way. Its mean cost is
+          14.375 u per symbol, 3.5938 u/bit.</t>
+
+          <t>M-HEX MUST be implemented by every conforming station. It is the
+          mandatory baseline because it is the only alphabet a human operator
+          can usefully copy by hand and transcribe into a packet dump, which
+          matters during commissioning and when diagnosing an
+          interoperability failure over the air. It is 53 percent slower than
+          M-OPT16 and SHOULD NOT be used for bulk traffic.</t>
+
+        </section>
+
+        <section anchor="m-opt16"><name>M-OPT16</name>
+
+          <t>M-OPT16 maps four bits to the sixteen cheapest letters and
+          figures. Its mean cost is 9.375 u per symbol, 2.3438 u/bit, which is
+          83.8 percent of the Morse capacity bound.</t>
+
+          <table anchor="tbl-opt16">
+            <name>M-OPT16</name>
+            <thead>
+              <tr><th align="right">value</th><th>char</th><th align="right">cost</th>
+                  <th align="right">value</th><th>char</th><th align="right">cost</th></tr>
+            </thead>
+            <tbody>
+              <tr><td align="right">0</td><td>E</td><td align="right">4</td><td align="right">8</td><td>M</td><td align="right">10</td></tr>
+              <tr><td align="right">1</td><td>I</td><td align="right">6</td><td align="right">9</td><td>R</td><td align="right">10</td></tr>
+              <tr><td align="right">2</td><td>T</td><td align="right">6</td><td align="right">10</td><td>U</td><td align="right">10</td></tr>
+              <tr><td align="right">3</td><td>A</td><td align="right">8</td><td align="right">11</td><td>5</td><td align="right">12</td></tr>
+              <tr><td align="right">4</td><td>N</td><td align="right">8</td><td align="right">12</td><td>B</td><td align="right">12</td></tr>
+              <tr><td align="right">5</td><td>S</td><td align="right">8</td><td align="right">13</td><td>F</td><td align="right">12</td></tr>
+              <tr><td align="right">6</td><td>D</td><td align="right">10</td><td align="right">14</td><td>G</td><td align="right">12</td></tr>
+              <tr><td align="right">7</td><td>H</td><td align="right">10</td><td align="right">15</td><td>K</td><td align="right">12</td></tr>
+            </tbody>
+          </table>
+
+          <t>M-OPT16 is the default and the RECOMMENDED alphabet for all
+          traffic.</t>
+
+        </section>
+
+        <section anchor="m-opt32"><name>M-OPT32</name>
+
+          <t>M-OPT32 maps five bits to the thirty-two cheapest letters and
+          figures: the sixteen of M-OPT16 followed by L V W 4 6 C O P X Z 3 7 J
+          Q Y 2, in that order. Its mean cost is 11.9375 u per symbol,
+          2.3875 u/bit.</t>
+
+          <t>M-OPT32 is slower per bit than M-OPT16 and is specified only
+          because it is faster per symbol: a given PDU occupies 20 percent fewer
+          characters, so a given burst of character-level noise destroys a
+          larger fraction of the PDU but fewer independent error events occur.
+          Where the dominant impairment is per-character misreading rather than
+          fading, M-OPT32 MAY perform better. Implementations SHOULD default to
+          M-OPT16 and SHOULD NOT offer M-OPT32 unless the operator has reason to
+          select it.</t>
+
+        </section>
+
+      </section>
+
+      <section anchor="framing"><name>Framing</name>
+
+        <t>An MSE transmission is:</t>
+
+        <artwork type="ascii-art" align="center"><![CDATA[
+   <CT>  P  <payload symbols>  <AR>
+]]></artwork>
+
+        <t>where</t>
+
+        <dl newline="false" spacing="normal">
+          <dt><tt>&lt;CT&gt;</tt></dt>
+          <dd>The procedure signal <tt>-.-.-</tt>, cost 18 u, marking the start
+          of a transmission. It is the conventional "attention" signal and is
+          not a letter, so it cannot be confused with payload.</dd>
+
+          <dt>P</dt>
+          <dd>One character identifying the profile, from
+          <xref target="tbl-profiles"/>. The profile character is always drawn
+          from M-HEX, independent of the profile it selects, so that a receiver
+          can read it without prior agreement.</dd>
+
+          <dt>payload symbols</dt>
+          <dd>The NDAS PDU -- header, payload and FCS -- encoded in the
+          alphabet selected by P, as specified in <xref target="padding"/>.</dd>
+
+          <dt><tt>&lt;AR&gt;</tt></dt>
+          <dd>The procedure signal <tt>.-.-.</tt>, cost 16 u, marking the end
+          of a transmission.</dd>
+        </dl>
+
+        <t>Characters within a transmission are separated by the standard
+        three-unit inter-character gap. The seven-unit word gap MUST NOT appear
+        within a transmission; it is reserved to separate transmissions. A
+        receiver MUST treat any gap of five units or more within a transmission
+        as a transmission boundary and MUST discard the partial PDU.</t>
+
+        <t>A sender MAY abort a transmission in progress by sending
+        <tt>&lt;HH&gt;</tt>, eight dots, the conventional error signal. A
+        receiver that observes <tt>&lt;HH&gt;</tt> MUST discard the
+        transmission in progress. This is useful when the operator asserts the
+        transmit inhibit of <xref target="access"/> mid-PDU.</t>
+
+        <t>Framing overhead is <tt>&lt;CT&gt;</tt> at 18 u, the profile
+        character at up to 22 u, and <tt>&lt;AR&gt;</tt> at 16 u: at most 56 u,
+        3.4 seconds at 20 WPM, and 54 u, 3.2 seconds, in the default profile 1,
+        whose profile character is the figure 1. An ACK PDU is four octets --
+        a two-octet header, a one-octet bitmap and an 8-bit FCS -- so in
+        profile 1 it is eight payload symbols against three framing characters,
+        and framing is about 49 percent of the transmission. For a 128-octet
+        PDU it is 2.2 percent. The
+        asymmetry is why <xref target="arq"/> defaults to off.</t>
+
+        <table anchor="tbl-profiles">
+          <name>MSE profiles. The identifier is carried in PARAM of HELLO and as the profile character P.</name>
+          <thead>
+            <tr><th align="right">ID</th><th>P</th><th>Alphabet</th><th>NDAS FCS</th><th>Notes</th></tr>
+          </thead>
+          <tbody>
+            <tr><td align="right">0</td><td>0</td><td>M-HEX</td><td>required</td><td>Mandatory baseline. Human-copyable.</td></tr>
+            <tr><td align="right">1</td><td>1</td><td>M-OPT16</td><td>required</td><td>Default. RECOMMENDED.</td></tr>
+            <tr><td align="right">2</td><td>2</td><td>M-OPT32</td><td>required</td><td>See <xref target="m-opt32"/>.</td></tr>
+            <tr><td align="right">3-15</td><td>3-F</td><td colspan="3">Unassigned (<xref target="iana-profiles"/>).</td></tr>
+          </tbody>
+        </table>
+
+      </section>
+
+      <section anchor="padding"><name>Bit Packing, Length, and Padding</name>
+
+        <t>The NDAS PDU is treated as a bit string, most significant bit of the
+        first octet first. It is divided into groups of b bits, where b is 4 for
+        M-HEX and M-OPT16 and 5 for M-OPT32, and each group is sent as the
+        alphabet character whose index equals the group's value. If the bit
+        string is not a multiple of b, it is padded on the right with zero bits
+        to the next multiple of b.</t>
+
+        <t>No length field is transmitted. The receiver counts the n payload
+        symbols it received, giving n*b bits, and takes the PDU to be the first
+        floor(n*b / 8) octets. The remaining n*b mod 8 bits are padding and
+        MUST be zero; a receiver MUST discard the transmission if any padding
+        bit is non-zero.</t>
+
+        <t>This arrangement is deliberate. The length of a PDU is already
+        implicit in the symbol count, so transmitting it would be redundant, and
+        at 2.34 u/bit redundancy is expensive. Making the padding check
+        mandatory recovers most of the error-detection value a length field
+        would have provided: since the dominant Morse impairments change the
+        symbol count (<xref target="errors"/>), a deletion or insertion will,
+        with probability 1 - 2^-(n*b mod 8) when the padding is non-empty, be
+        caught by the padding check before the FCS is even evaluated.</t>
+
+        <t>For M-OPT32 and PDUs of a length that makes n*b a multiple of 8, no
+        padding exists and the check is vacuous; the FCS remains.</t>
+
+      </section>
+
+      <section anchor="keying"><name>Keying</name>
+
+        <t>A transmission is rendered as a schedule of key-down and key-up
+        intervals per <xref target="tbl-timing"/>. Implementations MUST meet
+        the following.</t>
+
+        <ul spacing="normal">
+          <li>Element and gap durations MUST be within 5 percent of nominal.
+          Timing jitter is the principal cause of decoding failure in machine
+          receivers and of fatigue in human ones.</li>
+          <li>The transmitted envelope MUST be shaped, with a rise and fall time
+          of between 4 and 8 milliseconds. An unshaped envelope produces key
+          clicks whose occupied bandwidth greatly exceeds that of the
+          information, which is both a regulatory matter under rules requiring
+          emissions to occupy no more bandwidth than necessary and a matter of
+          courtesy on a crowded band. A raised-cosine edge is RECOMMENDED.</li>
+          <li>The keying speed MUST be configurable over at least 5 to 40 WPM
+          and SHOULD extend to 60 WPM. The default SHOULD be 20 WPM, which is
+          within the copying ability of a competent operator and a reasonable
+          compromise between throughput and robustness.</li>
+          <li>Where the transmitter is keyed through a mechanical relay, the
+          implementation MUST account for relay actuation time in the keying
+          schedule or MUST use electronic keying. A 5 ms relay at 40 WPM, where
+          u = 30 ms, distorts the mark-space ratio beyond the 5 percent
+          tolerance above.</li>
+        </ul>
+
+        <t>The emission is a single carrier keyed on and off, designated A1A in
+        the notation of the ITU Radio Regulations and referred to as CW in
+        amateur practice. Implementations that generate Morse as an audio tone
+        for a single-sideband transmitter produce emission J2A and MUST ensure
+        the audio is clean enough not to generate spurious sidebands; this
+        approach is convenient but is NOT RECOMMENDED where a true CW mode is
+        available, since it wastes transmitter efficiency and occupies more
+        bandwidth.</t>
+
+      </section>
+
+      <section anchor="receiving"><name>Receiver Requirements</name>
+
+        <t>A conforming receiver MUST decode the full
+        <xref target="ITU-M1677"/> character set, not merely the alphabet in
+        use, so that a BEACON, ID or operator intervention sent in plain
+        language is legible. It MUST tolerate a speed error of plus or minus 20
+        percent relative to the nominal keying speed, and SHOULD estimate speed
+        adaptively from the received element durations, because a peer's keying
+        speed may differ from the configured value and a human operator's keying
+        will not be uniform.</t>
+
+        <t>A receiver MUST pass received transmissions upward whether or not the
+        FCS verifies, together with the verification result, so that an
+        implementation can log corrupted receptions for diagnosis. It MUST NOT
+        deliver a PDU with a failed FCS to the NDAS state machine.</t>
+
+      </section>
+
+    </section>
+
+    <!-- ============================================================ -->
+    <section anchor="perf"><name>Expected Performance</name>
+
+      <t>The figures in this section are computed from the cost model of
+      <xref target="cost-model"/> and assume an error-free channel. They are
+      upper bounds. A real HF path at useful distance will deliver a fraction
+      of them that depends on conditions, and the honest summary is that the
+      numbers below are what the link does on a good night.</t>
+
+      <table anchor="tbl-throughput">
+        <name>Payload throughput in bit/s, framing excluded</name>
+        <thead>
+          <tr><th align="right">WPM</th><th align="right">u (ms)</th>
+              <th align="right">M-HEX</th><th align="right">M-OPT16</th><th align="right">M-OPT32</th></tr>
+        </thead>
+        <tbody>
+          <tr><td align="right">5</td><td align="right">240</td><td align="right">1.16</td><td align="right">1.78</td><td align="right">1.75</td></tr>
+          <tr><td align="right">12</td><td align="right">100</td><td align="right">2.78</td><td align="right">4.27</td><td align="right">4.19</td></tr>
+          <tr><td align="right">20</td><td align="right">60</td><td align="right">4.64</td><td align="right">7.11</td><td align="right">6.98</td></tr>
+          <tr><td align="right">30</td><td align="right">40</td><td align="right">6.96</td><td align="right">10.67</td><td align="right">10.47</td></tr>
+          <tr><td align="right">40</td><td align="right">30</td><td align="right">9.28</td><td align="right">14.22</td><td align="right">13.96</td></tr>
+          <tr><td align="right">60</td><td align="right">20</td><td align="right">13.91</td><td align="right">21.33</td><td align="right">20.94</td></tr>
+        </tbody>
+      </table>
+
+      <table anchor="tbl-latency">
+        <name>One-way time to move one payload at 20 WPM, framing excluded</name>
+        <thead>
+          <tr><th align="right">octets</th><th align="right">M-HEX</th>
+              <th align="right">M-OPT16</th><th align="right">M-OPT32</th></tr>
+        </thead>
+        <tbody>
+          <tr><td align="right">4</td><td align="right">6.9 s</td><td align="right">4.5 s</td><td align="right">5.0 s</td></tr>
+          <tr><td align="right">8</td><td align="right">13.8 s</td><td align="right">9.0 s</td><td align="right">9.3 s</td></tr>
+          <tr><td align="right">16</td><td align="right">27.6 s</td><td align="right">18.0 s</td><td align="right">18.6 s</td></tr>
+          <tr><td align="right">32</td><td align="right">55.2 s</td><td align="right">36.0 s</td><td align="right">37.2 s</td></tr>
+          <tr><td align="right">64</td><td align="right">110 s</td><td align="right">72.0 s</td><td align="right">73.8 s</td></tr>
+          <tr><td align="right">128</td><td align="right">221 s</td><td align="right">144 s</td><td align="right">147 s</td></tr>
+          <tr><td align="right">576</td><td align="right">16.6 min</td><td align="right">10.8 min</td><td align="right">11.0 min</td></tr>
+        </tbody>
+      </table>
+
+      <t>Three worked cases, all at 20 WPM in M-OPT16 with compression rule 1
+      provisioned, which reduces an IPv4 and UDP header pair from 28 octets to
+      nothing:</t>
+
+      <dl newline="true" spacing="normal">
+        <dt>A 20-octet UDP payload, for example a short text message</dt>
+        <dd>Compressed to a 2-octet long header plus 20 octets of payload plus a
+        16-bit FCS: 24 octets, 48 symbols, 450 u, 27.0 seconds plus 3.2 seconds
+        of framing. Uncompressed it would be a 51-octet PDU -- a one-octet
+        short header, 48 octets of datagram and the FCS -- 102 symbols, 57.4
+        seconds plus framing.</dd>
+
+        <dt>A DNS query and response for one A record</dt>
+        <dd>Roughly 40 and 56 octets of DNS respectively, so two datagrams of
+        42 and 58 octets compressed, 50 and 69 seconds of airtime, plus two
+        turnarounds. Call it two and a half minutes, assuming nothing is lost.
+        Caching is not an optimization on this link, it is a precondition, and a
+        station SHOULD run a local resolver with a long minimum TTL.</dd>
+
+        <dt>A TCP connection establishment</dt>
+        <dd>Three segments of 40 octets uncompressed. Rule 3 cannot carry the
+        SYN or the SYN-ACK (<xref target="rule3"/>), so each is sent as a
+        43-octet uncompressed PDU of about 52 seconds; only the final ACK
+        compresses, to a 9-octet PDU of about 13 seconds. That is about two
+        minutes of airtime plus turnarounds before one octet of data moves,
+        against a default initial retransmission timeout of 1 second
+        <xref target="RFC6298"/>. This is the subject of
+        <xref target="transport-guidance"/>.</dd>
+      </dl>
+
+      <t>For calibration against the companion documents: at 20 WPM in M-OPT16
+      this mapping delivers 7.11 bit/s; JS8, transmitting in every slot,
+      delivers 4.27 bit/s of goodput in its Normal speed, 6.40 bit/s in Fast,
+      10.67 bit/s in JS8 40 and 16.0 bit/s in its fastest speed, JS8 60; and
+      JTTY delivers 15.9 bit/s. Morse at 20 WPM therefore sits between JS8
+      Fast and JS8 40, while requiring no time synchronization, no shared sample clock, and
+      no software at either end if a human is willing to substitute.</t>
+
+      <section anchor="perf-measured"><name>Measured Error Performance</name>
+
+        <t>The reference implementation of <xref target="app-impl"/> was
+        measured against additive white Gaussian noise in a 2500 Hz reference
+        bandwidth, the convention the JS8 and JTTY sensitivities are quoted in.
+        The figures below are for that implementation's demodulator -- a
+        Goertzel tone detector with a median filter and adaptive element-timing
+        estimation -- at 20 words per minute in M-OPT16, 20 trials per cell.
+        The symbols column counts every character after
+        <tt>&lt;CT&gt;</tt>, including the profile character. With 20 trials,
+        the 95 percent confidence interval on a cell is roughly plus or minus
+        20 percentage points near the middle of the range, so differences
+        smaller than that, including the non-monotonic steps in the 0 dB
+        column, are not significant.</t>
+
+        <table anchor="tbl-measured">
+          <name>Measured probability that a whole PDU is received correctly</name>
+          <thead>
+            <tr><th align="right">payload</th><th align="right">symbols</th>
+                <th align="right">+9 dB</th><th align="right">+3 dB</th>
+                <th align="right">0 dB</th><th align="right">-3 dB</th></tr>
+          </thead>
+          <tbody>
+            <tr><td align="right">2 octets</td><td align="right">11</td><td align="right">100%</td><td align="right">100%</td><td align="right">90%</td><td align="right">30%</td></tr>
+            <tr><td align="right">4 octets</td><td align="right">15</td><td align="right">100%</td><td align="right">100%</td><td align="right">85%</td><td align="right">0%</td></tr>
+            <tr><td align="right">8 octets</td><td align="right">23</td><td align="right">100%</td><td align="right">100%</td><td align="right">90%</td><td align="right">0%</td></tr>
+            <tr><td align="right">16 octets</td><td align="right">39</td><td align="right">100%</td><td align="right">100%</td><td align="right">65%</td><td align="right">0%</td></tr>
+            <tr><td align="right">32 octets</td><td align="right">71</td><td align="right">100%</td><td align="right">100%</td><td align="right">30%</td><td align="right">0%</td></tr>
+            <tr><td align="right">64 octets</td><td align="right">135</td><td align="right">100%</td><td align="right">95%</td><td align="right">30%</td><td align="right">0%</td></tr>
+          </tbody>
+        </table>
+
+        <t>The fall-off along each row is the price of having no forward error
+        correction. A PDU succeeds only if every symbol in it is read
+        correctly, so if the per-symbol success probability is q the per-PDU
+        probability is approximately q to the power of the symbol count. At
+        0 dB a two-octet PDU succeeds nine times in ten and a thirty-two-octet
+        PDU three times in ten.</t>
+
+        <t>Two requirements follow, and they are the practical conclusion of
+        this whole document for a Morse link:</t>
+
+        <ul spacing="normal">
+          <li>An implementation SHOULD estimate the per-symbol error rate from
+          its own frame check sequence failures and SHOULD reduce the PDU size
+          when it rises, allowing NDAS fragmentation
+          (<xref target="frag"/>) to carry larger datagrams as several smaller
+          PDUs. Halving the PDU size roughly takes the square root of the
+          per-PDU success rate at a given signal-to-noise ratio, raising it, and the extra one-octet header per
+          fragment costs 2.3 percent.</li>
+          <li>The ARQ profile of <xref target="arq"/>, which this document
+          otherwise recommends leaving disabled, earns its cost on a Morse
+          link in a way it does not on JS8 or JTTY, precisely because Morse
+          has no forward error correction and the loss rate is therefore both
+          higher and more sensitive to PDU size.</li>
+        </ul>
+
+        <t>The absolute figures should not be read as the sensitivity of Morse.
+        A Morse signal occupies on the order of 100 Hz, so a receiver with a
+        narrow filter sees roughly 14 dB less noise than these 2500 Hz figures
+        imply, and a competent human operator outperforms this implementation's
+        detector at low signal-to-noise ratio -- which is one of the reasons
+        <xref target="scope"/> gives for specifying a Morse mapping at all. The
+        figures are offered as a reproducible baseline, not as a bound.</t>
+
+      </section>
+
+    </section>
+
+    <!-- ============================================================ -->
+    <section anchor="transport-guidance"><name>Transport and Application Guidance</name>
+
+      <t>This section is normative in its requirements and advisory in its
+      reasoning. It is the part of this document most likely to determine
+      whether a deployment works.</t>
+
+      <section anchor="tcp-bad"><name>TCP</name>
+
+        <t>TCP as commonly implemented does not work over an NDAS link, and the
+        reasons are structural rather than a matter of tuning.</t>
+
+        <ul spacing="normal">
+          <li>The round-trip time for a minimum-size segment pair at 7 bit/s
+          with turnarounds is 60 to 120 seconds, and for MTU-size segments is
+          five minutes or more. <xref target="RFC6298"/> specifies a minimum
+          retransmission timeout of one second and most stacks cap the
+          retransmission timeout at 60 to 120 seconds, so the first segment of
+          a connection is retransmitted before the original has finished
+          transmitting. Each retransmission consumes link capacity that the
+          original needed.</li>
+          <li>Loss is interpreted as congestion. A ten-second ionospheric fade
+          looks to TCP like a congested path and triggers a window reduction
+          that takes many minutes of successful transmission to undo, on a link
+          whose window should never exceed one segment anyway.</li>
+          <li>The link is half duplex with a turnaround cost. TCP's
+          acknowledgement traffic forces a turnaround per window, and delayed
+          acknowledgement timers of 200 ms are meaningless here.</li>
+          <li>An outage of hours is normal. TCP keepalive and user timeouts will
+          abort connections that would have completed.</li>
+        </ul>
+
+        <t>An implementation MUST NOT present an NDAS interface in a way that
+        invites unmodified TCP traffic across it without the operator's explicit
+        action. Where TCP must be carried, implementations SHOULD terminate it
+        at each end of the NDAS link with an application-aware proxy, so that
+        only the proxy's own protocol crosses the link. Where TCP is carried
+        end to end regardless, the operator MUST configure, at minimum: an
+        initial retransmission timeout of at least 60 seconds, a maximum
+        retransmission timeout of at least 1800 seconds, a user timeout of at
+        least 7200 seconds, a maximum segment size matched to the NDAS MTU,
+        window scaling disabled, selective acknowledgement enabled, Nagle's
+        algorithm enabled, and TCP timestamps disabled, since twelve octets of
+        timestamp per segment costs 13.5 seconds. Even so configured, TCP will
+        be inefficient; it will merely function.</t>
+
+      </section>
+
+      <section anchor="dtn"><name>Delay- and Disruption-Tolerant Networking</name>
+
+        <t>The architecture that matches this bearer already exists.
+        <xref target="RFC4838"/> describes the delay-tolerant networking
+        architecture and <xref target="RFC9171"/> specifies Bundle Protocol
+        version 7, which is designed for exactly the properties an NDAS link
+        has: one-way delays of minutes to hours, intermittent and scheduled
+        connectivity, no end-to-end path at any instant, and store-and-forward
+        of bundles at each node instead of end-to-end retransmission.</t>
+
+        <t>Deployments SHOULD carry Bundle Protocol over NDAS rather than
+        running conventional applications over IP over NDAS. In that
+        configuration NDAS is a convergence layer for a single hop, the bundle
+        agent at each end holds data until the path opens, and the twelve-hour
+        propagation outage that breaks every IP transport becomes an ordinary
+        scheduled contact. A datagram convergence layer over UDP, in the
+        manner of those <xref target="RFC7122"/> specifies for the earlier
+        version 6 of the Bundle Protocol, may be used; a TCP convergence layer
+        MUST NOT be, for the reasons in <xref target="tcp-bad"/>.</t>
+
+        <t>Where Bundle Protocol is not available, applications SHOULD be
+        datagram-oriented, idempotent, and self-delimiting, and SHOULD assume
+        that a response may arrive hours after a request or never. Protocols
+        designed for constrained networks, notably the Constrained Application
+        Protocol <xref target="RFC7252"/> with its congestion control
+        parameters rescaled, are a reasonable second choice.</t>
+
+      </section>
+
+      <section anchor="app-advice"><name>Application Design</name>
+
+        <t>At 7 bit/s, a protocol's verbosity is its dominant cost, and the
+        following guidance is worth more than any link-layer optimization in
+        this document.</t>
+
+        <ul spacing="normal">
+          <li>Prefer a compact binary encoding, for example CBOR
+          <xref target="RFC8949"/>, over a textual one. A JSON object that
+          costs 180 octets costs 90 in CBOR, a saving of 101 seconds.</li>
+          <li>Do not run service discovery, time synchronization, routing
+          protocols, or telemetry across the link. A single Network Time
+          Protocol exchange costs 108 octets, 122 seconds, to correct a clock
+          that neither Morse nor JTTY requires to be correct at all.
+          Synchronize from a local source.</li>
+          <li>Pre-share anything that can be pre-shared: resolver caches,
+          certificates, dictionaries, message templates. The compression rules
+          of <xref target="compression"/> are the formalization of this idea at
+          the header level; apply the same thinking at the application
+          level.</li>
+          <li>Compress payloads above a few dozen octets. At these rates even an
+          expensive compressor pays for itself many times over; a 30 percent
+          reduction on a 128-octet payload saves 43 seconds for a few
+          milliseconds of computation.</li>
+          <li>Do not use TLS on this link if it can be avoided. A full handshake
+          is several kilooctets, hours of airtime. Where authentication is
+          needed, see <xref target="sec-auth"/>; where confidentiality is
+          needed, see <xref target="reg-crypto"/>, which explains why it is
+          probably prohibited.</li>
+        </ul>
+
+      </section>
+
+    </section>
+
+    <!-- ============================================================ -->
+    <section anchor="reg"><name>Regulatory Considerations</name>
+
+      <t>NDAS is expected to be operated chiefly in the amateur radio service,
+      where it is subject to constraints that have no analogue in the networks
+      for which IP was designed. This section is written against the rules of
+      the United States Federal Communications Commission, 47 CFR Part 97
+      <xref target="CFR97"/>, and against the ITU Radio Regulations
+      <xref target="ITU-RR"/>. It is not legal advice, rules change,
+      and operators outside the United States are subject to their own
+      administration's rules, which differ in material ways. The requirements
+      stated here are protocol requirements that exist because of regulation;
+      the operator remains responsible for compliance.</t>
+
+      <section anchor="reg-auth"><name>Authorization</name>
+
+        <t>Operation requires an amateur licence with privileges for the band,
+        and in some administrations for the emission, in use. An implementation
+        MUST require the operator to configure a call sign before it will
+        transmit, MUST NOT ship with a default or example call sign, and MUST
+        refuse to transmit if the configured call sign is absent or is the
+        example value. This is not a formality: a station transmitting with an
+        unconfigured identifier is unlawful in every administration.</t>
+
+      </section>
+
+      <section anchor="reg-id"><name>Station Identification</name>
+
+        <t>47 CFR 97.119(a) requires a station to transmit its call sign at
+        least every ten minutes during, and at the end of, a communication.
+        NDAS satisfies this with the ID PDU (TYPE 12), whose payload is the
+        station's call sign in uppercase US-ASCII, and by the following
+        requirements.</t>
+
+        <ul spacing="normal">
+          <li>A station MUST transmit an ID PDU, or a BEACON, at least once per
+          T_id seconds while it has transmitted anything in that interval. T_id
+          defaults to 540 seconds, deliberately below the 600-second regulatory
+          limit, to leave margin for a deferral under
+          <xref target="access"/>.</li>
+          <li>A station MUST transmit an ID PDU at the end of a communication.</li>
+          <li>Identification MUST NOT be subject to the duty-cycle deferral of
+          <xref target="access"/>: if the duty-cycle budget is exhausted and
+          identification is due, the station MUST identify and MUST then cease
+          transmitting until budget is available.</li>
+          <li>In the Morse mapping, the identification required by the
+          preceding items MUST be the call sign keyed as plain-language Morse
+          outside the NDAS framing of <xref target="framing"/>; an ID PDU or
+          BEACON alone does not satisfy them. 47 CFR 97.119(b)(1) permits
+          identification by a CW emission, but a call sign carried inside NDAS
+          framing, hex-encoded within a PDU, is not identification that a
+          listener or an enforcement authority can read, which is the point of
+          the rule. The plain-language identification SHOULD be keyed at no
+          more than 20 words per minute, the limit 97.119(b)(1) sets for
+          identification keyed by an automatic device. A station MAY also send
+          an ID PDU, which MUST then be sent in profile 0 (M-HEX). Plain Morse
+          is also the cheaper of the two: a six-character call sign keyed as
+          plain Morse takes about 4.7 seconds at 20 words per minute, against
+          about 21.7 seconds for the same call sign carried in an M-HEX ID
+          PDU, which pays for a two-octet header, a frame check sequence and
+          three framing characters in order to say the same thing less
+          clearly.</li>
+        </ul>
+
+        <t>In the JS8 and JTTY mappings, identification is sent in the bearer's
+        own mode, which 47 CFR 97.119(b)(3) permits for a data emission using a
+        specified digital code; see the companion documents.</t>
+
+      </section>
+
+      <section anchor="reg-auto"><name>Automatic Control</name>
+
+        <t>An NDAS station operating without a control operator at a control
+        point is automatically controlled. This section gives the author's
+        reading of the United States rules; operators should confirm it with
+        their own administration, and outside the United States the rules
+        differ.</t>
+
+        <t>47 CFR 97.109(d) permits automatic control only of stations
+        specifically designated elsewhere in Part 97. The designation relevant
+        here, 47 CFR 97.221, applies only to a station transmitting a RTTY or
+        data emission. It permits automatic control on HF within specified
+        sub-bands (97.221(b)) and, on other frequencies authorized for those
+        emissions, only when both conditions of 97.221(c) hold: the station is
+        responding to interrogation by a station under local or remote
+        control, and no transmission occupies a bandwidth of more than
+        500 Hz.</t>
+
+        <t>The Morse mapping's emission is CW (A1A), not a RTTY or data
+        emission, so 97.221 does not apply to it, and NDAS operation does not
+        fit the other designations, such as beacon or repeater stations, that
+        permit automatic control. In the United States a station using the
+        Morse mapping must therefore be operated under local or remote
+        control. An implementation of the Morse mapping MUST NOT enable
+        unattended operation by default, and if it offers it at all MUST warn
+        the operator that it is not available to United States stations.</t>
+
+        <t>The JS8 and JTTY mappings transmit data emissions, to which 97.221
+        can apply. Both occupy far less than 500 Hz -- JS8 from 25 Hz in its
+        Slow speed to a few hundred hertz in its fastest, and JTTY
+        approximately 127 Hz -- so the bandwidth condition of 97.221(c) is met
+        by construction; the interrogation condition is not, and depends on
+        how the station is operated. An implementation of those mappings that
+        offers unattended operation MUST make the bandwidth of its emission
+        available to the operator, MUST allow automatic transmissions outside
+        the 97.221(b) sub-bands to be restricted to responses to a station
+        under local or remote control, and SHOULD set the BEACON unattended
+        bit (bit 15).</t>
+
+        <t>An automatically controlled station MUST implement a means by which
+        the control operator can cease its transmissions remotely, and MUST
+        cease transmitting if it loses the ability to be so controlled for
+        longer than a configured interval.</t>
+
+      </section>
+
+      <section anchor="reg-code"><name>Specified Digital Codes</name>
+
+        <t>47 CFR 97.309(a) requires a digital code used in the amateur service
+        either to be one of the codes the rules specify, or to be a code "whose
+        technical characteristics have been documented publicly". The same
+        requirement, in substance, appears in many other administrations' rules
+        and follows from ITU Radio Regulations No. 25.2A
+        <xref target="ITU-RR"/>.</t>
+
+        <t>This is the regulatory reason that NDAS must be specified in a public
+        document rather than deployed as a private arrangement, and it is a
+        reason to prefer publication of these specifications over private
+        experimentation. International Morse code is itself specified by
+        <xref target="ITU-M1677"/>. The JS8 and JTTY bearers are implemented in
+        publicly available source code <xref target="WSJTX"/>. An implementation of NDAS MUST be
+        accompanied by a public specification of any locally provisioned
+        compression rules (<xref target="compression"/>) if those rules are used
+        on the air, since a rule set is part of the code's technical
+        characteristics: without rule 12, a PDU bearing rule identifier 12 is
+        not decodable by a third party. Implementations SHOULD therefore prefer
+        the three mandatory rules for traffic that crosses
+        administrations.</t>
+
+      </section>
+
+      <section anchor="reg-crypto"><name>Encryption</name>
+
+        <t>47 CFR 97.113(a)(4) prohibits "messages encoded for the purpose of
+        obscuring their meaning, except as otherwise provided herein". ITU Radio
+        Regulations No. 25.2A provides that the meaning of transmissions between
+        amateur stations of different countries shall not be obscured. The
+        practical effect, in most administrations, is that link-layer or
+        transport-layer encryption is not permitted in the amateur service.</t>
+
+        <t>Consequently:</t>
+
+        <ul spacing="normal">
+          <li>NDAS specifies no confidentiality mechanism and implementations
+          MUST NOT add one for use in the amateur service.</li>
+          <li>Compression is not encryption. The header compression of
+          <xref target="compression"/> reduces the size of a message without
+          obscuring its meaning to anyone holding the publicly documented rule
+          set, which is the long-standing interpretation applied to every
+          compressed amateur data mode. The same reasoning applies to forward
+          error correction and to the alphabet substitution of
+          <xref target="alphabets"/>.</li>
+          <li>Authentication is not encryption. A message accompanied by a
+          message authentication code is fully legible; the authenticator
+          establishes origin without obscuring content. See
+          <xref target="sec-auth"/>.</li>
+          <li>Carrying an encrypted payload, for example a TLS record or an
+          IPsec packet, over an NDAS link in the amateur service is very likely
+          prohibited regardless of who performed the encryption. An
+          implementation SHOULD provide the operator with a means of detecting
+          and refusing such traffic, and gateway operators MUST consider it
+          under <xref target="reg-content"/>.</li>
+        </ul>
+
+        <t>Deployments that require confidentiality MUST use a radio service in
+        which it is permitted. Depending on the jurisdiction and the
+        application, candidates include an experimental licence, licence-exempt
+        allocations, a private land mobile allocation, or a government
+        auxiliary service. The adaptation sublayer specified here is not
+        amateur-specific and may be used on those bearers, where a
+        confidentiality layer may be added above or below it. Nothing in this
+        document should be read as advice to encrypt on amateur allocations.</t>
+
+      </section>
+
+      <section anchor="reg-content"><name>Permitted Traffic and the Gateway Problem</name>
+
+        <t>This is the hardest regulatory problem NDAS raises, and it is one the
+        prior art on unconventional bearers does not address.</t>
+
+        <t>An IP tunnel is content-agnostic by design. Amateur radio is not
+        content-agnostic by regulation: 47 CFR 97.113(a) prohibits
+        communications in which the station licensee or control operator has a
+        pecuniary interest, broadcasting, music, and, with narrow exceptions,
+        news gathering. 47 CFR 97.115 restricts third-party communications,
+        and permits international third-party traffic only with administrations
+        having an applicable agreement. 47 CFR 97.219 makes a message forwarding
+        station's licensee accountable, though it provides a safe harbour where
+        the station is not the first forwarding station and the originating
+        station is identifiable.</t>
+
+        <t>A station that places an NDAS interface into a general-purpose
+        routing table will, within minutes, carry operating-system telemetry,
+        software update checks, advertising beacons and certificate revocation
+        traffic, all of which are communications on behalf of a third party in
+        which a commercial party has a pecuniary interest. The operator will be
+        in violation without having done anything deliberately. Therefore:</t>
+
+        <ul spacing="normal">
+          <li>A station MUST NOT forward IP traffic between an NDAS interface
+          and any other interface unless explicitly configured to do so. The
+          default configuration MUST be a host route to the peer only, with
+          forwarding disabled.</li>
+          <li>A gateway MUST implement an allow-list traffic policy: only
+          explicitly permitted combinations of source, destination, protocol and
+          port are forwarded onto the NDAS link, and everything else is
+          discarded. A deny-list is insufficient, because the set of traffic a
+          modern host generates unbidden is not enumerable.</li>
+          <li>A gateway MUST log what it forwards, with enough detail that the
+          operator can answer a regulatory enquiry about any transmission its
+          station made. The log MUST retain the identity of the originating
+          host, which is what 47 CFR 97.219(d) requires an operator to be able
+          to provide.</li>
+          <li>A gateway SHOULD be configured with the set of administrations
+          with which third-party traffic is permitted, and SHOULD refuse traffic
+          to a peer whose call sign indicates an administration not in that
+          set.</li>
+          <li>A station MAY send ABORT with reason 5 when it detects that its
+          peer is offering traffic the station's policy forbids.</li>
+        </ul>
+
+        <t>These are protocol requirements because experience with amateur
+        packet radio suggests that a permissive default will be deployed and
+        will cause harm, both to the operator and to the standing of automated
+        operation in the service.</t>
+
+      </section>
+
+      <section anchor="reg-bw"><name>Bandwidth and Symbol Rate</name>
+
+        <t>Until 8 January 2024 the United States limited data emissions on
+        amateur HF allocations by symbol rate. That limit was replaced <xref target="FCC23-93"/> by a
+        bandwidth limit of 2.8 kHz in the bands authorized for data between 160
+        and 10 metres, excluding 60 metres. All mappings in this document set
+        are two orders of magnitude inside that limit. The binding constraint on
+        these bearers is not regulatory bandwidth but the occupied bandwidth
+        that keying transients produce, which is why
+        <xref target="keying"/> makes envelope shaping mandatory.</t>
+
+      </section>
+
+    </section>
+
+    <!-- ============================================================ -->
+    <section anchor="sec"><name>Security Considerations</name>
+
+      <t>The threat model is unusual enough to be worth stating plainly before
+      the mitigations.</t>
+
+      <section anchor="sec-model"><name>Threat Model</name>
+
+        <t>An NDAS link is a shared broadcast medium with no physical access
+        control, whose reception range is thousands of kilometres and whose
+        transmissions are, by regulation, in the clear and identified by the
+        operator's legal name and address through a public licence database. The
+        attacker capabilities to assume are:</t>
+
+        <ul spacing="normal">
+          <li><strong>Passive interception, globally.</strong> Any receiver on
+          the path, and any of several public networks of software-defined
+          receivers reachable over the Internet, can record every
+          transmission.</li>
+          <li><strong>Injection.</strong> Any transmitter can send a
+          syntactically valid PDU with any LID and any content. There is no cost
+          to doing so and no technical barrier.</li>
+          <li><strong>Denial of service.</strong> A transmitter of modest power
+          can render the channel unusable. No mitigation exists at this
+          layer.</li>
+          <li><strong>Traffic analysis and geolocation.</strong> Transmission
+          times, durations and directions are observable, and direction finding
+          on an HF emission is practical and routine.</li>
+          <li><strong>Identity assertion.</strong> Call signs are not
+          authenticated by any mechanism. Impersonation is trivial and is
+          deterred only by law.</li>
+        </ul>
+
+        <t>What an attacker cannot easily do is remain unobserved while
+        transmitting, which is the basis of the service's actual security model:
+        enforcement rather than cryptography.</t>
+
+      </section>
+
+      <section anchor="sec-conf"><name>No Confidentiality</name>
+
+        <t>NDAS provides no confidentiality and, in the amateur service, must
+        not (<xref target="reg-crypto"/>). Every octet carried, including every
+        address, port, hostname and payload, is public. Implementers and
+        operators MUST treat an NDAS link as a public bulletin board.</t>
+
+        <t>The consequences are concrete and MUST be accounted for in any
+        deployment:</t>
+
+        <ul spacing="normal">
+          <li>No credential of any kind may traverse the link. This includes
+          passwords, API keys, bearer tokens, session cookies and the
+          long-lived identifiers that applications transmit without being
+          asked.</li>
+          <li>Any application protocol that authenticates by presenting a
+          secret MUST NOT be used. Challenge-response and signature-based
+          authentication are acceptable to the extent that
+          <xref target="reg-crypto"/> permits them.</li>
+          <li>Personal information, including the medical and location
+          information that an emergency deployment is most likely to want to
+          send, is disclosed to everyone within propagation range. In an
+          emergency this may still be the right trade-off, but it MUST be a
+          decision rather than an accident, and an implementation SHOULD warn
+          the operator at configuration time.</li>
+          <li>A deployment that cannot tolerate disclosure must not use the
+          amateur service. See the last paragraph of
+          <xref target="reg-crypto"/>.</li>
+        </ul>
+
+      </section>
+
+      <section anchor="sec-auth"><name>Authentication and Integrity</name>
+
+        <t>The frame check sequence of <xref target="integrity"/> detects
+        accidental corruption and provides no protection against a deliberate
+        attacker, who can recompute it.</t>
+
+        <t>An OPTIONAL authentication extension is defined for deployments that
+        need origin authentication. When enabled on a link by configuration, a
+        four-octet authenticator is inserted between the payload and the FCS,
+        so that the FCS covers the authenticator.</t>
+
+        <t>That ordering determines the order of operations at the receiver,
+        which MUST be: verify the FCS over the header, payload and
+        authenticator together; then verify and strip the authenticator; then
+        parse the PDU. Stripping the authenticator before checking the FCS
+        makes every authenticated PDU fail, because the FCS was computed with
+        the authenticator present. The implementation of
+        <xref target="app-impl"/> made exactly that mistake, and the
+        requirement is stated here so that the next one need not.</t>
+
+        <t>The authenticator is the leftmost 32 bits of HMAC-SHA-256
+        <xref target="RFC2104"/> <xref target="RFC6234"/>
+        computed with a pre-shared key over the concatenation of a one-octet
+        length and the sending station's call sign in uppercase US-ASCII, the
+        PDU header, the payload, and a 64-bit transmission counter encoded most
+        significant octet first. Including the sender's call sign binds the
+        authenticator to its direction, so that a PDU recorded from one station
+        and replayed to it as though from its peer does not verify. The counter
+        is not transmitted; each station maintains a send counter and a
+        highest-seen receive counter per link, and a receiver attempts
+        verification for counter values from its highest-seen value plus one
+        up to its highest-seen value plus a configured window W, defaulting to
+        16. A receiver MUST reject a PDU whose authenticator does not verify
+        within the window, and MUST advance its highest-seen value to the
+        counter that verified.</t>
+
+        <t>The honest assessment of this mechanism:</t>
+
+        <ul spacing="normal">
+          <li>Truncation to 32 bits, with the receiver trying W counter values,
+          gives a forgery probability of about W * 2^-32 per attempt, 2^-28 with
+          the default window of 16. On a link that carries fewer than 1000 PDUs
+          per day this is adequate; it would not be on a fast link. Truncation is to 32 bits
+          because a wider authenticator costs 4.5 seconds per additional four
+          octets.</li>
+          <li>The implicit counter provides replay protection within the
+          window at no airtime cost, but a station that loses counter state --
+          for example on a power failure without non-volatile storage -- will
+          desynchronize and must re-establish the link. Counter state MUST
+          therefore be persisted.</li>
+          <li>A pre-shared key must be distributed out of band. Airtime is not
+          the obstacle to key agreement over the link: an X25519 public key is
+          32 octets, about 36 seconds of keying in each direction at 7.11 bit/s.
+          The obstacle is that an unauthenticated exchange authenticates
+          nothing on a medium where anyone can inject, and authenticating it
+          needs either a pre-shared secret, which this mechanism already
+          assumes, or certificates of hundreds of octets apiece; and since no
+          confidentiality is permitted, there is nothing a fresh key would
+          protect from an eavesdropper. Key agreement is therefore out of
+          scope.</li>
+          <li>Authentication does not provide confidentiality and does not
+          obscure meaning, and is therefore believed permissible under
+          <xref target="reg-crypto"/>. Operators should satisfy themselves of
+          this under their own administration's rules.</li>
+          <li>Where the application layer can authenticate, it SHOULD do so
+          instead. The link-layer mechanism exists because an NDAS link is
+          frequently used by applications that cannot.</li>
+        </ul>
+
+      </section>
+
+      <section anchor="sec-gw"><name>The Gateway Is the Attack Surface</name>
+
+        <t>The most serious security exposure NDAS creates is not on the radio
+        link but at the gateway. A gateway attaches an unauthenticated,
+        globally accessible, trivially injectable medium to an IP network. Any
+        party with a transmitter can send arbitrary IP datagrams into that
+        network, bounded only by 7 bit/s.</t>
+
+        <t>Therefore a gateway MUST:</t>
+
+        <ul spacing="normal">
+          <li>treat the NDAS interface as hostile and untrusted, equivalent to
+          an interface facing the public Internet;</li>
+          <li>apply ingress filtering, discarding any datagram whose source
+          address is not within the prefix the peer advertised in a MAP PDU or
+          was statically configured with, as in <xref target="RFC2827"/>;</li>
+          <li>apply the allow-list traffic policy of
+          <xref target="reg-content"/> in both directions, so that it serves as
+          a security control as well as a regulatory one;</li>
+          <li>not run any service listening on the NDAS interface other than
+          what the deployment requires;</li>
+          <li>not place the NDAS interface in a routing domain that would allow
+          received datagrams to be forwarded onward by default.</li>
+        </ul>
+
+        <t>A gateway SHOULD enable the authentication extension of
+        <xref target="sec-auth"/>, since it is the only mechanism available that
+        distinguishes the intended peer from any other transmitter.</t>
+
+      </section>
+
+      <section anchor="sec-dos"><name>Resource Exhaustion</name>
+
+        <t>Reassembly state is the only unbounded resource NDAS exposes. It is
+        bounded by construction: at most three links, at most one reassembly per
+        link per direction, at most eight fragments, at most MTU octets, where
+        the MTU is the one the receiving station itself advertised. The total
+        is therefore three times that MTU, 384 octets at the default MTU of
+        128, and an implementation MUST enforce the MTU it advertised in HELLO
+        rather than allocating on the basis of received fragment indices. A receiver MUST
+        NOT allocate reassembly buffers on receipt of a MORE or LAST fragment
+        for which no FIRST has been seen; it MUST discard such fragments.</t>
+
+        <t>An attacker can exhaust the duty-cycle budget of
+        <xref target="access"/> by keeping the channel busy, causing the station
+        to defer indefinitely. This is indistinguishable from legitimate channel
+        occupancy and is not mitigable at this layer. An implementation MUST
+        report persistent deferral to the operator rather than retrying
+        silently, since the appropriate response is operational: change
+        frequency, change band, or stop.</t>
+
+        <t>The ECHO PDU is rate limited to once per 120 seconds per link
+        precisely so that it cannot be used to make a station transmit on
+        demand. An implementation MUST enforce that limit on transmission and
+        MAY decline to answer ECHO at any time.</t>
+
+      </section>
+
+      <section anchor="sec-privacy"><name>Privacy</name>
+
+        <t>Operation discloses, to anyone listening: the operator's call sign,
+        and through it their legal name and licence address in most
+        administrations; their approximate location, from the Maidenhead
+        locator in a BEACON and from direction finding in any case; their
+        operating schedule; and the full content of everything they send. A
+        station under automatic control discloses all of this continuously and
+        without the operator present.</t>
+
+        <t>This is inherent to the service and cannot be mitigated at the
+        protocol layer. It is stated here so that it is not discovered later.
+        Implementations SHOULD make the disclosure explicit at configuration
+        time, SHOULD default the Maidenhead locator to four characters rather
+        than six, which localizes to roughly 100 km rather than 5 km, and SHOULD
+        default beaconing to disabled.</t>
+
+      </section>
+
+      <section anchor="sec-safety"><name>Operator Control and Safety</name>
+
+        <t>The transmit-inhibit requirement of <xref target="access"/> and the
+        remote-shutdown requirement of <xref target="reg-auto"/> are security
+        requirements as well as regulatory ones: an automated station that
+        cannot be stopped is a hazard to its operator's licence and, where
+        significant transmitter power is involved, to people near the antenna.
+        An implementation MUST fail safe, ceasing transmission, on any
+        unhandled error, loss of configuration, or loss of the operator control
+        path.</t>
+
+      </section>
+
+    </section>
+
+    <!-- ============================================================ -->
+    <section anchor="iana"><name>IANA Considerations</name>
+
+      <t>This document requests the creation of four registries in a new
+      registry group, "Narrowband Datagram Adaptation Sublayer (NDAS)
+      Parameters". Except where a registry below says otherwise, the
+      registration procedure is Specification Required as defined in
+      <xref target="RFC8126"/>, with the additional requirement that the
+      specification be publicly available without charge, so that registered
+      values satisfy the public-documentation requirement discussed in
+      <xref target="reg-code"/>.</t>
+
+      <t>Guidance for the designated experts: the experts should check that
+      the specification is publicly available without charge; that it
+      defines the registered value's format and processing completely enough
+      for an independent implementation to interoperate, including, for a
+      compression rule, every field and action and any context the rule
+      requires; that the value does not duplicate the function of an
+      existing registration; and that the request is economical, since every
+      one of these spaces is small. Experimental and local uses should be
+      directed to the Private Use rule identifiers rather than to the
+      registries' unassigned values.</t>
+
+      <t>The following code point spaces are fixed by this document and no
+      registry is requested for them: the ABORT reason codes
+      (<xref target="abort"/>), the BEACON capability bits
+      (<xref target="tbl-cap"/>) and the ESCAPE extended types
+      (<xref target="escape"/>). Their unassigned values are reserved for
+      future revisions of this specification.</t>
+
+      <section anchor="iana-types"><name>NDAS PDU Types</name>
+
+        <t>A registry of five-bit values, range 0 to 31, with the initial
+        contents of <xref target="tbl-types"/>. Value 0 is reserved by this
+        document. Values 16 through 30 are unassigned. Each entry carries
+        the value, a name, a brief description, and a reference.</t>
+
+      </section>
+
+      <section anchor="iana-rules"><name>NDAS Compression Rule Identifiers</name>
+
+        <t>A registry of four-bit values, range 0 to 15. Value 0 is reserved.
+        Values 1 through 3 are assigned by this document as specified in
+        <xref target="app-rules"/>. Values 4 through 11 are assigned by
+        Specification Required. Values 12 through 15 are designated for
+        Private Use as defined in <xref target="RFC8126"/>, and IANA is
+        requested to record them as such; they have no interoperable meaning and
+        no registration is accepted for them. Each entry carries the value, a
+        brief description of the headers the rule compresses, and a
+        reference.</t>
+
+      </section>
+
+      <section anchor="iana-mappings"><name>NDAS Bearer Mappings</name>
+
+        <t>A registry of mapping identifiers, so that the mappings in this
+        document set and any future ones are enumerable, and so that the
+        profile identifier spaces of the mappings are clearly separated. No
+        mapping identifier appears on the wire; this is a registry of
+        documents, keyed by a short name, and each entry carries that name, a
+        description, and a reference. IANA is requested to create the
+        registry with the following initial contents.</t>
+
+        <table anchor="tbl-iana-mappings">
+          <name>Initial contents of the NDAS Bearer Mappings registry</name>
+          <thead><tr><th>Name</th><th>Description</th><th>Reference</th></tr></thead>
+          <tbody>
+            <tr><td>MSE</td><td>Morse Symbol Encoding</td><td>This document, <xref target="mse"/></td></tr>
+            <tr><td>JS8</td><td>JS8 frame mapping</td><td><xref target="I-D.pesce-ndas-js8"/></td></tr>
+            <tr><td>JTTY</td><td>JTTY frame mapping</td><td><xref target="I-D.pesce-ndas-jtty"/></td></tr>
+          </tbody>
+        </table>
+
+        <t>Profile identifiers are scoped to a mapping. The MSE profile
+        identifiers are registered as below; the companion documents state how
+        the profile identifiers of their own mappings are managed.</t>
+
+      </section>
+
+      <section anchor="iana-profiles"><name>NDAS MSE Profiles</name>
+
+        <t>A registry of four-bit values, range 0 to 15, identifying the
+        profiles of the Morse mapping: the value is carried in PARAM of HELLO
+        and HELLO-ACK and, as the M-HEX character of the same value, as the
+        profile character P (<xref target="framing"/>). Each entry carries the
+        value, the alphabet, whether the NDAS FCS is carried, and a reference.
+        Values 0 through 2 are assigned by this document with the contents of
+        <xref target="tbl-profiles"/>. Values 3 through 15 are unassigned.
+        Because Morse provides no integrity check of its own
+        (<xref target="integrity"/>), the designated experts should not approve
+        a profile that omits the NDAS FCS.</t>
+
+      </section>
+
+      <section anchor="iana-note" removeInRFC="true"><name>Note on the Independent Submission Stream</name>
+
+        <t>These registry requests make this document unsuitable for the
+        Independent Submission Stream, which does not normally create IANA
+        registries. If the document set proceeds through that stream, the
+        registries would have to be removed and the type, rule identifier and
+        profile spaces fixed by the specification text alone, which would
+        preclude extension. The author's preference is the IETF stream.</t>
+
+      </section>
+
+    </section>
+
+    <!-- ============================================================ -->
+    <section anchor="impl-status" removeInRFC="true"><name>Implementation Status</name>
+
+      <t>This section records the status of known implementations of the
+      protocol defined by this specification at the time of posting of this
+      Internet-Draft, and is based on a proposal described in
+      <xref target="RFC7942"/>. The description of implementations in this
+      section is intended to assist the IETF in its decision processes in
+      progressing drafts to RFCs. Please note that the listing of any
+      individual implementation here does not imply endorsement by the IETF.
+      Furthermore, no effort has been spent to verify the information
+      presented here that was supplied by IETF contributors. This is not
+      intended as, and must not be construed to be, a catalog of available
+      implementations or their features. Readers are advised to note that
+      other implementations may exist.</t>
+
+      <t>According to <xref target="RFC7942"/>, "this will allow reviewers
+      and working groups to assign due consideration to documents that have
+      the benefit of running code, which may serve as evidence of valuable
+      experimentation and feedback that have made the implemented protocols
+      more mature. It is up to the individual working groups to use this
+      information as they see fit".</t>
+
+      <dl newline="false" spacing="normal">
+        <dt>Implementation</dt>
+        <dd>The Python reference implementation described in
+        <xref target="app-impl"/>, written by the author.</dd>
+        <dt>Coverage</dt>
+        <dd>NDAS and all three mappings, as listed in
+        <xref target="app-impl"/>. The implementation was written against the
+        previous text of this revision and does not yet reflect the following
+        changes: it implements the earlier rule 2 (IPv6 and UDP) and rule 4
+        (IPv6 and ICMPv6 Echo) rather than the present rule 2 (IPv4 and ICMP
+        Echo), and still carries IPv6; it still offers MSE profile 3, without
+        an FCS; it omits the sender's call sign from the authenticator input;
+        it accepts the LID proposed in a HELLO without the override and
+        conflict handling of <xref target="link-setup"/>; and it uses a fixed
+        T_reasm default of 900 seconds.</dd>
+        <dt>Maturity</dt>
+        <dd>Prototype; see <xref target="perf-measured"/> and
+        <xref target="open-issues"/>.</dd>
+        <dt>Licensing</dt>
+        <dd>BSD-3-Clause.</dd>
+        <dt>Availability</dt>
+        <dd>Not yet publicly released.</dd>
+        <dt>Contact</dt>
+        <dd>The author.</dd>
+      </dl>
+
+    </section>
+
+    <!-- ============================================================ -->
+    <section anchor="open-issues" removeInRFC="true"><name>Open Issues</name>
+
+      <ol spacing="normal">
+
+        <li>Whether the three documents should be three documents. An
+        alternative structure is one document for NDAS and one per mapping, for
+        four in total, which is cleaner but makes the Morse document depend on
+        an abstraction nobody can test alone. The present structure, in which
+        the Morse document carries NDAS, is a deliberate choice to keep each
+        document independently implementable and testable; it has the defect
+        that an implementer of the JTTY mapping must read the Morse
+        document.</li>
+        <li>The eight-fragment limit caps a datagram at eight times the PDU
+        size. With the default 128-octet MTU and a Morse PDU, this is not
+        binding, but a JS8 frame carries eight octets after its one-octet
+        header, so eight single-frame fragments reach only 64 octets. The JS8 document addresses this with a mapping-local
+        aggregation layer; it may be cleaner to widen SEQ in a long-header
+        variant instead.</li>
+        <li>The authentication extension of <xref target="sec-auth"/> is
+        specified in the Security Considerations section, which is the wrong
+        place for normative protocol. It should move to
+        <xref target="ndas"/> as an explicit header extension, probably under
+        the ESCAPE type, in the next revision.</li>
+        <li>Compression rule 3, delta-coded TCP, should be replaced by a rule
+        for Bundle Protocol over UDP, which is what <xref target="dtn"/> actually
+        recommends carrying. Implementing rule 3 surfaced one defect already
+        fixed -- the SYN case of <xref target="rule3"/> was unimplementable as
+        originally written, because a delta cannot convey the initial sequence
+        number -- and the number of remaining conditions on the rule suggests it
+        will rarely match real traffic. Keeping it in a -00 draft is
+        defensible; keeping it in a -01 would need a measurement showing it
+        matches something.</li>
+        <li>No interoperability testing between independent implementations has
+        been performed. Only one implementation exists.</li>
+        <li>Writing that implementation found four defects in earlier revisions
+        of this text, all now fixed, and they are listed because they suggest
+        where else to look: the fragment-ordering rule in
+        <xref target="frag"/> contradicted the resource-exhaustion rule in
+        <xref target="sec-dos"/>; compression rule 3 was unimplementable for a
+        SYN segment (<xref target="rule3"/>); the authenticator's verification
+        order was unstated (<xref target="sec-auth"/>); and the JTTY mapping
+        needed an explicit pad count that the symbol-count length inference of
+        <xref target="padding"/> does not require here only because a Morse
+        symbol is narrower than an octet. A reader looking for more defects
+        should start with the interaction between optional features.</li>
+        <li>The ARQ profile is specified but has not been exercised by the
+        reference implementation beyond its ACK and NAK encodings.
+        <xref target="perf-measured"/> now argues that ARQ matters more on
+        Morse than the rest of this document assumes, so the recommendation in
+        <xref target="arq"/> to leave it disabled may be wrong for this
+        mapping and right for the other two.</li>
+      </ol>
+
+    </section>
+
+    <!-- ============================================================ -->
+    <section anchor="ack" numbered="false"><name>Acknowledgements</name>
+
+      <t>The design of the compression sublayer owes an obvious debt to the
+      SCHC work of the IETF LPWAN working group, and the decision to recommend
+      delay-tolerant networking rather than attempt to make TCP work is the
+      conclusion the DTN community reached long before this document was
+      written. The approach of specifying a bearer nobody expected to see
+      specified was established by <xref target="RFC1149"/>; the present
+      document differs mainly in intending the result to be used.</t>
+
+    </section>
+
+  </middle>
+
+  <back>
+
+    <references>
+      <name>References</name>
+
+      <references>
+        <name>Normative References</name>
+
+        <reference anchor="RFC2119" target="https://www.rfc-editor.org/info/rfc2119">
+          <front><title>Key words for use in RFCs to Indicate Requirement Levels</title>
+            <author initials="S." surname="Bradner"/><date year="1997" month="March"/></front>
+          <seriesInfo name="BCP" value="14"/><seriesInfo name="RFC" value="2119"/>
+          <seriesInfo name="DOI" value="10.17487/RFC2119"/>
+        </reference>
+
+        <reference anchor="RFC8174" target="https://www.rfc-editor.org/info/rfc8174">
+          <front><title>Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words</title>
+            <author initials="B." surname="Leiba"/><date year="2017" month="May"/></front>
+          <seriesInfo name="BCP" value="14"/><seriesInfo name="RFC" value="8174"/>
+          <seriesInfo name="DOI" value="10.17487/RFC8174"/>
+        </reference>
+
+        <reference anchor="ITU-M1677" target="https://www.itu.int/rec/R-REC-M.1677/en">
+          <front><title>International Morse code</title>
+            <author><organization>International Telecommunication Union</organization></author>
+            <date year="2009" month="October"/></front>
+          <seriesInfo name="ITU-R Recommendation" value="M.1677-1"/>
+        </reference>
+
+        <reference anchor="RFC791" target="https://www.rfc-editor.org/info/rfc791">
+          <front><title>Internet Protocol</title>
+            <author initials="J." surname="Postel" role="editor"/><date year="1981" month="September"/></front>
+          <seriesInfo name="STD" value="5"/><seriesInfo name="RFC" value="791"/>
+          <seriesInfo name="DOI" value="10.17487/RFC0791"/>
+        </reference>
+
+        <reference anchor="RFC792" target="https://www.rfc-editor.org/info/rfc792">
+          <front><title>Internet Control Message Protocol</title>
+            <author initials="J." surname="Postel"/><date year="1981" month="September"/></front>
+          <seriesInfo name="STD" value="5"/><seriesInfo name="RFC" value="792"/>
+          <seriesInfo name="DOI" value="10.17487/RFC0792"/>
+        </reference>
+
+        <reference anchor="RFC8724" target="https://www.rfc-editor.org/info/rfc8724">
+          <front><title>SCHC: Generic Framework for Static Context Header Compression and Fragmentation</title>
+            <author initials="A." surname="Minaburo"/><author initials="L." surname="Toutain"/>
+            <author initials="C." surname="Gomez"/><author initials="D." surname="Barthel"/>
+            <author initials="JC." surname="Zuniga"/><date year="2020" month="April"/></front>
+          <seriesInfo name="RFC" value="8724"/><seriesInfo name="DOI" value="10.17487/RFC8724"/>
+        </reference>
+
+        <reference anchor="RFC8126" target="https://www.rfc-editor.org/info/rfc8126">
+          <front><title>Guidelines for Writing an IANA Considerations Section in RFCs</title>
+            <author initials="M." surname="Cotton"/><author initials="B." surname="Leiba"/>
+            <author initials="T." surname="Narten"/><date year="2017" month="June"/></front>
+          <seriesInfo name="BCP" value="26"/><seriesInfo name="RFC" value="8126"/>
+          <seriesInfo name="DOI" value="10.17487/RFC8126"/>
+        </reference>
+
+        <reference anchor="RFC2104" target="https://www.rfc-editor.org/info/rfc2104">
+          <front><title>HMAC: Keyed-Hashing for Message Authentication</title>
+            <author initials="H." surname="Krawczyk"/><author initials="M." surname="Bellare"/>
+            <author initials="R." surname="Canetti"/><date year="1997" month="February"/></front>
+          <seriesInfo name="RFC" value="2104"/><seriesInfo name="DOI" value="10.17487/RFC2104"/>
+        </reference>
+
+        <reference anchor="RFC6234" target="https://www.rfc-editor.org/info/rfc6234">
+          <front><title>US Secure Hash Algorithms (SHA and SHA-based HMAC and HKDF)</title>
+            <author initials="D." surname="Eastlake 3rd"/><author initials="T." surname="Hansen"/>
+            <date year="2011" month="May"/></front>
+          <seriesInfo name="RFC" value="6234"/><seriesInfo name="DOI" value="10.17487/RFC6234"/>
+        </reference>
+
+      </references>
+
+      <references>
+        <name>Informative References</name>
+
+        <reference anchor="I-D.pesce-ndas-js8">
+          <front><title>Transmission of IPv4 Datagrams over the JS8 Digital Mode</title>
+            <author initials="L." surname="Pesce"/><date year="2026" month="December"/></front>
+          <seriesInfo name="Internet-Draft" value="draft-pesce-ndas-js8-00"/>
+        </reference>
+
+        <reference anchor="I-D.pesce-ndas-jtty">
+          <front><title>Transmission of IPv4 Datagrams over the JTTY Digital Mode</title>
+            <author initials="L." surname="Pesce"/><date year="2026" month="December"/></front>
+          <seriesInfo name="Internet-Draft" value="draft-pesce-ndas-jtty-00"/>
+        </reference>
+
+        <reference anchor="RFC826" target="https://www.rfc-editor.org/info/rfc826">
+          <front><title>An Ethernet Address Resolution Protocol</title>
+            <author initials="D." surname="Plummer"/><date year="1982" month="November"/></front>
+          <seriesInfo name="STD" value="37"/><seriesInfo name="RFC" value="826"/>
+          <seriesInfo name="DOI" value="10.17487/RFC0826"/>
+        </reference>
+
+        <reference anchor="RFC2606" target="https://www.rfc-editor.org/info/rfc2606">
+          <front><title>Reserved Top Level DNS Names</title>
+            <author initials="D." surname="Eastlake 3rd"/>
+            <author initials="A." surname="Panitz"/><date year="1999" month="June"/></front>
+          <seriesInfo name="BCP" value="32"/><seriesInfo name="RFC" value="2606"/>
+          <seriesInfo name="DOI" value="10.17487/RFC2606"/>
+        </reference>
+
+        <reference anchor="RFC5737" target="https://www.rfc-editor.org/info/rfc5737">
+          <front><title>IPv4 Address Blocks Reserved for Documentation</title>
+            <author initials="J." surname="Arkko"/><author initials="M." surname="Cotton"/>
+            <author initials="L." surname="Vegoda"/><date year="2010" month="January"/></front>
+          <seriesInfo name="RFC" value="5737"/>
+          <seriesInfo name="DOI" value="10.17487/RFC5737"/>
+        </reference>
+
+        <reference anchor="RFC1918" target="https://www.rfc-editor.org/info/rfc1918">
+          <front><title>Address Allocation for Private Internets</title>
+            <author initials="Y." surname="Rekhter"/><author initials="B." surname="Moskowitz"/>
+            <author initials="D." surname="Karrenberg"/><author initials="G." surname="de Groot"/>
+            <author initials="E." surname="Lear"/><date year="1996" month="February"/></front>
+          <seriesInfo name="BCP" value="5"/><seriesInfo name="RFC" value="1918"/>
+          <seriesInfo name="DOI" value="10.17487/RFC1918"/>
+        </reference>
+
+        <reference anchor="RFC8200" target="https://www.rfc-editor.org/info/rfc8200">
+          <front><title>Internet Protocol, Version 6 (IPv6) Specification</title>
+            <author initials="S." surname="Deering"/><author initials="R." surname="Hinden"/>
+            <date year="2017" month="July"/></front>
+          <seriesInfo name="STD" value="86"/><seriesInfo name="RFC" value="8200"/>
+          <seriesInfo name="DOI" value="10.17487/RFC8200"/>
+        </reference>
+
+        <reference anchor="RFC1149" target="https://www.rfc-editor.org/info/rfc1149">
+          <front><title>Standard for the transmission of IP datagrams on avian carriers</title>
+            <author initials="D." surname="Waitzman"/><date year="1990" month="April"/></front>
+          <seriesInfo name="RFC" value="1149"/><seriesInfo name="DOI" value="10.17487/RFC1149"/>
+        </reference>
+
+        <reference anchor="RFC2549" target="https://www.rfc-editor.org/info/rfc2549">
+          <front><title>IP over Avian Carriers with Quality of Service</title>
+            <author initials="D." surname="Waitzman"/><date year="1999" month="April"/></front>
+          <seriesInfo name="RFC" value="2549"/><seriesInfo name="DOI" value="10.17487/RFC2549"/>
+        </reference>
+
+        <reference anchor="RFC4824" target="https://www.rfc-editor.org/info/rfc4824">
+          <front><title>The Transmission of IP Datagrams over the Semaphore Flag Signaling System (SFSS)</title>
+            <author initials="J." surname="Hofmueller" role="editor"/>
+            <author initials="A." surname="Bachlechner" role="editor"/>
+            <author initials="A." surname="Leitgeb" role="editor"/>
+            <date year="2007" month="April"/></front>
+          <seriesInfo name="RFC" value="4824"/><seriesInfo name="DOI" value="10.17487/RFC4824"/>
+        </reference>
+
+        <reference anchor="RFC1144" target="https://www.rfc-editor.org/info/rfc1144">
+          <front><title>Compressing TCP/IP headers for low-speed serial links</title>
+            <author initials="V." surname="Jacobson"/><date year="1990" month="February"/></front>
+          <seriesInfo name="RFC" value="1144"/><seriesInfo name="DOI" value="10.17487/RFC1144"/>
+        </reference>
+
+        <reference anchor="RFC6298" target="https://www.rfc-editor.org/info/rfc6298">
+          <front><title>Computing TCP's Retransmission Timer</title>
+            <author initials="V." surname="Paxson"/><author initials="M." surname="Allman"/>
+            <author initials="J." surname="Chu"/><author initials="M." surname="Sargent"/>
+            <date year="2011" month="June"/></front>
+          <seriesInfo name="RFC" value="6298"/><seriesInfo name="DOI" value="10.17487/RFC6298"/>
+        </reference>
+
+        <reference anchor="RFC4838" target="https://www.rfc-editor.org/info/rfc4838">
+          <front><title>Delay-Tolerant Networking Architecture</title>
+            <author initials="V." surname="Cerf"/><author initials="S." surname="Burleigh"/>
+            <author initials="A." surname="Hooke"/><author initials="L." surname="Torgerson"/>
+            <author initials="R." surname="Durst"/><author initials="K." surname="Scott"/>
+            <author initials="K." surname="Fall"/><author initials="H." surname="Weiss"/>
+            <date year="2007" month="April"/></front>
+          <seriesInfo name="RFC" value="4838"/><seriesInfo name="DOI" value="10.17487/RFC4838"/>
+        </reference>
+
+        <reference anchor="RFC9171" target="https://www.rfc-editor.org/info/rfc9171">
+          <front><title>Bundle Protocol Version 7</title>
+            <author initials="S." surname="Burleigh"/><author initials="K." surname="Fall"/>
+            <author initials="E." surname="Birrane, III"/><date year="2022" month="January"/></front>
+          <seriesInfo name="RFC" value="9171"/><seriesInfo name="DOI" value="10.17487/RFC9171"/>
+        </reference>
+
+        <reference anchor="RFC7122" target="https://www.rfc-editor.org/info/rfc7122">
+          <front><title>Datagram Convergence Layers for the Delay- and Disruption-Tolerant Networking (DTN) Bundle Protocol and Licklider Transmission Protocol (LTP)</title>
+            <author initials="H." surname="Kruse"/><author initials="S." surname="Jero"/>
+            <author initials="S." surname="Ostermann"/><date year="2014" month="March"/></front>
+          <seriesInfo name="RFC" value="7122"/><seriesInfo name="DOI" value="10.17487/RFC7122"/>
+        </reference>
+
+        <reference anchor="RFC7942" target="https://www.rfc-editor.org/info/rfc7942">
+          <front><title>Improving Awareness of Running Code: The Implementation Status Section</title>
+            <author initials="Y." surname="Sheffer"/><author initials="A." surname="Farrel"/>
+            <date year="2016" month="July"/></front>
+          <seriesInfo name="BCP" value="205"/><seriesInfo name="RFC" value="7942"/>
+          <seriesInfo name="DOI" value="10.17487/RFC7942"/>
+        </reference>
+
+        <reference anchor="RFC7252" target="https://www.rfc-editor.org/info/rfc7252">
+          <front><title>The Constrained Application Protocol (CoAP)</title>
+            <author initials="Z." surname="Shelby"/><author initials="K." surname="Hartke"/>
+            <author initials="C." surname="Bormann"/><date year="2014" month="June"/></front>
+          <seriesInfo name="RFC" value="7252"/><seriesInfo name="DOI" value="10.17487/RFC7252"/>
+        </reference>
+
+        <reference anchor="RFC8949" target="https://www.rfc-editor.org/info/rfc8949">
+          <front><title>Concise Binary Object Representation (CBOR)</title>
+            <author initials="C." surname="Bormann"/><author initials="P." surname="Hoffman"/>
+            <date year="2020" month="December"/></front>
+          <seriesInfo name="STD" value="94"/><seriesInfo name="RFC" value="8949"/>
+          <seriesInfo name="DOI" value="10.17487/RFC8949"/>
+        </reference>
+
+        <reference anchor="RFC2827" target="https://www.rfc-editor.org/info/rfc2827">
+          <front><title>Network Ingress Filtering: Defeating Denial of Service Attacks which employ IP Source Address Spoofing</title>
+            <author initials="P." surname="Ferguson"/><author initials="D." surname="Senie"/>
+            <date year="2000" month="May"/></front>
+          <seriesInfo name="BCP" value="38"/><seriesInfo name="RFC" value="2827"/>
+          <seriesInfo name="DOI" value="10.17487/RFC2827"/>
+        </reference>
+
+        <reference anchor="Shannon">
+          <front><title>A Mathematical Theory of Communication</title>
+            <author initials="C.E." surname="Shannon"/><date year="1948" month="July"/></front>
+          <refcontent>Bell System Technical Journal, vol. 27, pp. 379-423</refcontent>
+        </reference>
+
+        <reference anchor="Varn">
+          <front><title>Optimal variable length codes (arbitrary symbol cost and equal code word probability)</title>
+            <author initials="B." surname="Varn"/><date year="1971"/></front>
+          <refcontent>Information and Control, vol. 19, no. 4, pp. 289-301</refcontent>
+        </reference>
+
+        <reference anchor="Koopman">
+          <front><title>Cyclic Redundancy Code (CRC) Polynomial Selection For Embedded Networks</title>
+            <author initials="P." surname="Koopman"/><author initials="T." surname="Chakravarty"/>
+            <date year="2004"/></front>
+          <refcontent>Proc. International Conference on Dependable Systems and Networks, pp. 145-154</refcontent>
+        </reference>
+
+        <reference anchor="CFR97" target="https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97">
+          <front><title>Title 47 CFR Part 97, Amateur Radio Service</title>
+            <author><organization>United States Federal Communications Commission</organization></author>
+            <date year="2026"/></front>
+        </reference>
+
+        <reference anchor="FCC23-93" target="https://docs.fcc.gov/public/attachments/FCC-23-93A1.pdf">
+          <front><title>Amateur Radio Service Rules to Permit Greater Flexibility in Data Communications, Report and Order, FCC 23-93</title>
+            <author><organization>United States Federal Communications Commission</organization></author>
+            <date year="2023" month="November" day="13"/></front>
+        </reference>
+
+        <reference anchor="ITU-RR" target="https://www.itu.int/pub/R-REG-RR">
+          <front><title>Radio Regulations, Article 25, Amateur services</title>
+            <author><organization>International Telecommunication Union</organization></author>
+            <date year="2024"/></front>
+        </reference>
+
+        <reference anchor="WSJTX" target="https://wsjt.sourceforge.io/">
+          <front><title>WSJT-X: Software for Amateur Radio Weak-Signal Communication</title>
+            <author initials="J." surname="Taylor"/>
+            <author><organization>and the WSJT Development Group</organization></author>
+            <date year="2026"/></front>
+        </reference>
+
+      </references>
+    </references>
+
+    <!-- ============================================================ -->
+    <section anchor="app-costs"><name>Morse Symbol Costs</name>
+
+      <t>Cost in dot units of every letter and figure, including the
+      three-unit inter-character gap that follows it, computed as
+      2n + 2d + 2 for n elements of which d are dashes
+      (<xref target="cost-model"/>). The alphabets of
+      <xref target="alphabets"/> are derived from this table by taking the
+      cheapest 16 or 32 entries, ordering by ascending cost and breaking ties
+      alphabetically with figures sorting before letters.</t>
+
+      <table anchor="tbl-costs">
+        <name>Morse symbol costs</name>
+        <thead><tr><th align="right">cost</th><th>characters</th><th align="right">count</th></tr></thead>
+        <tbody>
+          <tr><td align="right">4</td><td>E</td><td align="right">1</td></tr>
+          <tr><td align="right">6</td><td>I T</td><td align="right">2</td></tr>
+          <tr><td align="right">8</td><td>A N S</td><td align="right">3</td></tr>
+          <tr><td align="right">10</td><td>D H M R U</td><td align="right">5</td></tr>
+          <tr><td align="right">12</td><td>5 B F G K L V W</td><td align="right">8</td></tr>
+          <tr><td align="right">14</td><td>4 6 C O P X Z</td><td align="right">7</td></tr>
+          <tr><td align="right">16</td><td>3 7 J Q Y</td><td align="right">5</td></tr>
+          <tr><td align="right">18</td><td>2 8</td><td align="right">2</td></tr>
+          <tr><td align="right">20</td><td>1 9</td><td align="right">2</td></tr>
+          <tr><td align="right">22</td><td>0</td><td align="right">1</td></tr>
+        </tbody>
+      </table>
+
+      <t>Framing characters, for completeness:
+      <tt>&lt;CT&gt;</tt> = <tt>-.-.-</tt>, 18 u;
+      <tt>&lt;AR&gt;</tt> = <tt>.-.-.</tt>, 16 u;
+      <tt>&lt;HH&gt;</tt> = <tt>........</tt>, 18 u.</t>
+
+    </section>
+
+    <!-- ============================================================ -->
+    <section anchor="app-varn"><name>Capacity Derivation and the Varn Code Extension</name>
+
+      <section anchor="app-cap-deriv"><name>Capacity</name>
+
+        <t>For a noiseless channel whose symbols have unequal durations,
+        <xref target="Shannon"/> gives the capacity as the logarithm of the
+        largest real root of the characteristic equation of the recursion
+        counting admissible sequences. For a memoryless alphabet with symbol
+        costs c_i, that root r satisfies</t>
+
+        <artwork type="ascii-art"><![CDATA[
+    sum_i  r ** (-c_i)  =  1
+]]></artwork>
+
+        <t>and the capacity is log2(r) bits per unit of cost. The sum is
+        strictly decreasing in r for r &gt; 1 and tends to zero, so the root is
+        unique and is readily found by bisection. Evaluated over the thirty-six
+        letters and figures with the costs of
+        <xref target="tbl-costs"/>, r = 1.42293 and log2(r) = 0.50886 bit/u.</t>
+
+        <t>Evaluated over restricted alphabets: the twenty-six letters alone
+        give 0.50074 bit/u; the sixteen cheapest give 0.48344 bit/u; the
+        thirty-two cheapest give 0.50813 bit/u; and hexadecimal gives
+        0.34362 bit/u. The last figure is the quantitative statement of why
+        hexadecimal is the wrong encoding for this channel: restricting to the
+        hexadecimal characters discards a third of the channel's capacity before
+        any coding inefficiency is counted.</t>
+
+      </section>
+
+      <section anchor="app-varn-code"><name>The Varn Code Extension</name>
+
+        <t>A Varn code <xref target="Varn"/> is the minimum-average-cost
+        exhaustive prefix code for an equiprobable source over an alphabet with
+        unequal letter costs. It is constructed by starting with a single leaf,
+        the root, and repeatedly replacing the cheapest leaf by its children, one
+        per alphabet character, until the desired number of leaves is reached.
+        For an alphabet of q characters the number of leaves after k expansions
+        is 1 + k(q - 1), so a code over the sixteen characters of M-OPT16 has
+        1 + 15k codewords.</t>
+
+        <t>Measured over M-OPT16:</t>
+
+        <table anchor="tbl-varn">
+          <name>Varn codes over the M-OPT16 character set</name>
+          <thead><tr><th align="right">codewords</th><th align="right">mean cost</th>
+            <th align="right">u/bit</th><th align="right">of M-OPT16 capacity</th></tr></thead>
+          <tbody>
+            <tr><td align="right">16</td><td align="right">9.3750 u</td><td align="right">2.3438</td><td align="right">88.3%</td></tr>
+            <tr><td align="right">256</td><td align="right">18.0469 u</td><td align="right">2.2559</td><td align="right">91.7%</td></tr>
+            <tr><td align="right">4096</td><td align="right">26.4185 u</td><td align="right">2.2015</td><td align="right">94.0%</td></tr>
+          </tbody>
+        </table>
+
+        <t>The 256-codeword code maps one octet to a variable-length string of
+        M-OPT16 characters and gains 3.9 percent over the fixed-length code. The
+        4096-codeword code maps one and a half octets and gains 6.5 percent.
+        Neither is specified as a profile in this document, for three reasons:
+        the gain is small in absolute terms, 0.28 bit/s on a 7.11 bit/s link;
+        the variable-length parse means that a single deleted character
+        desynchronizes the remainder of the PDU rather than corrupting one
+        nibble, which interacts badly with the bursty deletions of
+        <xref target="errors"/>; and the codebook must be published to satisfy
+        <xref target="reg-code"/>, which a generated table of 4096 entries makes
+        awkward.</t>
+
+        <t>A future revision may define a profile for the 256-codeword code if
+        measurement shows the desynchronization concern to be overstated. The
+        construction above is given in full so that the codebook is derivable
+        rather than needing to be tabulated.</t>
+
+      </section>
+
+    </section>
+
+    <!-- ============================================================ -->
+    <section anchor="app-rules"><name>Mandatory Compression Rules</name>
+
+      <t>Each rule is a list of header fields in header order with the action
+      applied to each. Actions are as defined in <xref target="compression"/>.
+      "Context" values are provisioned out of band and are identical at both
+      ends. A compressor MUST NOT apply a rule unless every elide-fixed field
+      matches its context value.</t>
+
+      <section anchor="rule1"><name>Rule 1: IPv4 and UDP, Fully Elided</name>
+
+        <table anchor="tbl-rule1">
+          <name>Rule 1 field actions</name>
+          <thead><tr><th>Field</th><th align="right">Bits</th><th>Action</th></tr></thead>
+          <tbody>
+            <tr><td>IPv4 Version</td><td align="right">4</td><td>elide-fixed, 4</td></tr>
+            <tr><td>IHL</td><td align="right">4</td><td>elide-fixed, 5</td></tr>
+            <tr><td>DSCP and ECN</td><td align="right">8</td><td>elide-fixed, context</td></tr>
+            <tr><td>Total Length</td><td align="right">16</td><td>elide-computed</td></tr>
+            <tr><td>Identification</td><td align="right">16</td><td>elide-fixed, 0</td></tr>
+            <tr><td>Flags and Fragment Offset</td><td align="right">16</td><td>elide-fixed, 0</td></tr>
+            <tr><td>Time to Live</td><td align="right">8</td><td>elide-fixed, context</td></tr>
+            <tr><td>Protocol</td><td align="right">8</td><td>elide-fixed, 17</td></tr>
+            <tr><td>Header Checksum</td><td align="right">16</td><td>elide-computed</td></tr>
+            <tr><td>Source Address</td><td align="right">32</td><td>elide-fixed, context</td></tr>
+            <tr><td>Destination Address</td><td align="right">32</td><td>elide-fixed, context</td></tr>
+            <tr><td>UDP Source Port</td><td align="right">16</td><td>elide-fixed, context</td></tr>
+            <tr><td>UDP Destination Port</td><td align="right">16</td><td>elide-fixed, context</td></tr>
+            <tr><td>UDP Length</td><td align="right">16</td><td>elide-computed</td></tr>
+            <tr><td>UDP Checksum</td><td align="right">16</td><td>elide-computed</td></tr>
+          </tbody>
+        </table>
+
+        <t>Residue: zero bits. Twenty-eight octets of header become nothing, at
+        a cost of 31.5 seconds saved per datagram at 7.11 bit/s. The rule is
+        directional: the context for a rule applied to transmitted packets has
+        source and destination in the sending station's orientation, and a pair
+        of stations provisions a rule in each direction. The UDP checksum is
+        recomputed by the decompressor over the reconstructed pseudo-header, so
+        corruption is caught by the FCS rather than by the checksum; this is
+        acceptable because the FCS is stronger over a PDU of this size.</t>
+
+        <t>An IPv4 datagram with options, with a non-zero fragment offset, or
+        with any elide-fixed field not matching context MUST NOT be compressed
+        with this rule.</t>
+
+      </section>
+
+      <section anchor="rule2"><name>Rule 2: IPv4 and ICMP Echo</name>
+
+        <t>The IPv4 header is treated as in rule 1 with Protocol fixed at 1.
+        The ICMP Echo or Echo Reply header <xref target="RFC792"/> is treated
+        as follows.</t>
+
+        <table anchor="tbl-rule2">
+          <name>Rule 2 ICMP field actions</name>
+          <thead><tr><th>Field</th><th align="right">Bits</th><th>Action</th></tr></thead>
+          <tbody>
+            <tr><td>Type, high-order four bits</td><td align="right">4</td><td>elide-fixed, 0</td></tr>
+            <tr><td>Type, bit of value 8</td><td align="right">1</td><td>send-value</td></tr>
+            <tr><td>Type, low-order three bits</td><td align="right">3</td><td>elide-fixed, 0</td></tr>
+            <tr><td>Code</td><td align="right">8</td><td>elide-fixed, 0</td></tr>
+            <tr><td>Checksum</td><td align="right">16</td><td>elide-computed</td></tr>
+            <tr><td>Identifier</td><td align="right">16</td><td>send-value</td></tr>
+            <tr><td>Sequence Number</td><td align="right">16</td><td>send-value</td></tr>
+          </tbody>
+        </table>
+
+        <t>The Type field is split so that only the bit distinguishing the two
+        admissible values is sent: 1 for Echo Request (Type 8) and 0 for Echo
+        Reply (Type 0). Any other Type fails an elide-fixed field and
+        disqualifies the packet. The ICMP checksum covers the ICMP message
+        alone, with no pseudo-header, and the decompressor recomputes it over
+        the reconstructed message, including the Echo data that follows the
+        residue.</t>
+
+        <t>Residue: 33 bits, padded to five octets, in the order type bit,
+        identifier, sequence number. The seven padding bits MUST be zero, and
+        a decompressor MUST discard a packet in which they are not. The
+        Identifier is carried rather than elided because common ping
+        implementations choose a fresh one for each invocation.</t>
+
+        <t>This rule exists because the first thing any operator does with a
+        new link is ping it. An unmodified ping sends 56 octets of Echo data,
+        an 84-octet datagram, which uncompressed is an 87-octet PDU: about 101
+        seconds each way at 20 WPM in M-OPT16, 202 seconds of airtime for the
+        round trip. With rule 2 and an eight-octet payload it is a 17-octet
+        PDU, about 22 seconds each way and 45 for the round trip, plus
+        turnarounds. Implementations SHOULD provision it by default.</t>
+
+        <t>Note that the standard ping payload of 56 octets dominates the
+        saving. Operators SHOULD use a payload of 8 octets or fewer; on Linux,
+        <tt>ping -s 8</tt>.</t>
+
+        <t>An IPv4 datagram with options, with a non-zero fragment offset, or
+        with any elide-fixed field not matching context MUST NOT be compressed
+        with this rule.</t>
+
+      </section>
+
+      <section anchor="rule3"><name>Rule 3: IPv4 and TCP, Delta-Coded</name>
+
+        <t>The IPv4 header is treated as in rule 1 with Protocol fixed at 6. The
+        TCP header is treated as follows. This rule is stateful in one narrow
+        respect, and is the one exception to the statement in
+        <xref target="compression"/> that no state is built from observed
+        traffic: sequence and acknowledgement numbers are sent with the
+        send-delta(16) action, as differences from the previous values in the
+        same direction, which both ends track.</t>
+
+        <t>A segment with the SYN flag set MUST NOT be compressed with this
+        rule, and MUST be sent in an uncompressed short-header PDU. The reason
+        is that a delta cannot convey an absolute value: the initial sequence
+        number is chosen at random and is the baseline from which every
+        subsequent delta is measured, so a decompressor that has never seen it
+        cannot reconstruct any later segment. Both ends therefore take their
+        baseline from the uncompressed SYN and SYN-ACK, which cost 40 octets
+        each and occur once per connection. If either end loses the baseline it
+        MUST stop using rule 3 and fall back to uncompressed PDUs until the
+        next SYN re-establishes it.</t>
+
+        <table anchor="tbl-rule3">
+          <name>Rule 3 TCP field actions</name>
+          <thead><tr><th>Field</th><th align="right">Bits</th><th>Action</th></tr></thead>
+          <tbody>
+            <tr><td>Source Port</td><td align="right">16</td><td>elide-fixed, context</td></tr>
+            <tr><td>Destination Port</td><td align="right">16</td><td>elide-fixed, context</td></tr>
+            <tr><td>Sequence Number</td><td align="right">32</td><td>send-delta(16)</td></tr>
+            <tr><td>Acknowledgement Number</td><td align="right">32</td><td>send-delta(16)</td></tr>
+            <tr><td>Data Offset</td><td align="right">4</td><td>elide-fixed, 5</td></tr>
+            <tr><td>Reserved</td><td align="right">4</td><td>elide-fixed, 0</td></tr>
+            <tr><td>Flags</td><td align="right">8</td><td>send-value</td></tr>
+            <tr><td>Window</td><td align="right">16</td><td>elide-fixed, context</td></tr>
+            <tr><td>Checksum</td><td align="right">16</td><td>elide-computed</td></tr>
+            <tr><td>Urgent Pointer</td><td align="right">16</td><td>elide-fixed, 0</td></tr>
+          </tbody>
+        </table>
+
+        <t>Residue: 40 bits, five octets, in the order sequence delta,
+        acknowledgement delta, flags. A delta that does not fit in 16 bits
+        disqualifies the packet, as does a non-zero urgent pointer, a window
+        differing from context, or any TCP option, including the timestamp and
+        selective acknowledgement options; given that
+        <xref target="tcp-bad"/> requires timestamps to be disabled, the last is
+        consistent. For a segment that qualifies, forty octets become five,
+        saving 39 seconds at 7.11 bit/s.</t>
+
+        <t>The number of conditions in the preceding paragraph is itself the
+        argument against this rule. In the reference implementation, rule 3
+        matched only segments of an idealized connection with a fixed window and
+        no options, which is not what a real TCP stack emits; and
+        <xref target="tcp-bad"/> has already concluded that TCP should not be
+        carried over this link at all. The author's view, recorded in
+        <xref target="open-issues"/>, is that this rule should be replaced by one
+        for Bundle Protocol over UDP, which is what
+        <xref target="dtn"/> actually recommends carrying.</t>
+
+      </section>
+
+    </section>
+
+    <!-- ============================================================ -->
+    <section anchor="app-example"><name>Worked Example</name>
+
+      <t>A complete trace, produced and verified by the reference
+      implementation of <xref target="app-impl"/>. Compression rule 1
+      (<xref target="rule1"/>) is provisioned with source 192.0.2.1,
+      destination 192.0.2.2, both UDP ports 5000, and a time to live of 64.
+      Profile 1 (M-OPT16) at 20 words per minute.</t>
+
+      <t>The application sends the fifteen octets
+      <tt>QRU QTH FN42 73</tt> over UDP, which the host presents to the
+      interface as a 43-octet IPv4 datagram:</t>
+
+      <artwork type="ascii-art"><![CDATA[
+   45 00 00 2b 00 00 00 00 40 11 f6 be c0 00 02 01
+   c0 00 02 02 13 88 13 88 00 17 47 0d 51 52 55 20
+   51 54 48 20 46 4e 34 32 20 37 33
+]]></artwork>
+
+      <t>Rule 1 matches: the version, header length, differentiated services
+      field, identification, flags, time to live, protocol, both addresses and
+      both ports are all as the context says, and the lengths and checksums are
+      elide-computed. The residue is the UDP payload alone, fifteen octets:</t>
+
+      <artwork type="ascii-art"><![CDATA[
+   51 52 55 20 51 54 48 20 46 4e 34 32 20 37 33
+]]></artwork>
+
+      <t>Twenty-eight octets of header have become nothing. The residue fits
+      in one PDU, so a CSOLE long header is used with PARAM carrying the rule
+      identifier:</t>
+
+      <artwork type="ascii-art"><![CDATA[
+   9d 01 51 52 55 20 51 54 48 20 46 4e 34 32 20 37 33 a7 f5
+   \___/ \_____________________________________________/ \___/
+   header            payload, 15 octets                   FCS
+
+   header  0x9d 0x01 = 1 00111 01 | 0000 0001
+                       | TYPE  LID   SEQ PARAM
+                       |  =7   =1     =0   =1
+                       +-- long header
+                       TYPE 7 = CSOLE, PARAM 1 = compression rule 1
+
+   FCS     CRC-16/CCITT-FALSE over the 17 preceding octets = 0xa7f5
+]]></artwork>
+
+      <t>Nineteen octets, 152 bits, are encoded in M-OPT16 as 38 symbols,
+      framed by <tt>&lt;CT&gt;</tt>, the profile character
+      <tt>1</tt>, and <tt>&lt;AR&gt;</tt>:</t>
+
+      <artwork type="ascii-art"><![CDATA[
+   <CT>1RFEISISTSSTESISNNMTENDNGANATTEAHAAUHKS<AR>
+]]></artwork>
+
+      <t>152 bits is a whole number of symbols at four bits each, so there is
+      no padding in this example. The transmission occupies 350 dot units:
+      296 u for the 38 symbols, an average of 7.8 u against the 9.375 u mean
+      of the alphabet, plus 54 u of framing, which is 15.4 percent for a PDU
+      this short. At 20 words per minute, where one dot unit is 60 ms, that
+      is <strong>21.0 seconds</strong>.</t>
+
+      <t>The receiver counts 38 payload symbols, takes 38 * 4 / 8 = 19 octets
+      with no padding bits remaining, verifies the frame check sequence, reads
+      TYPE 7 and PARAM 1, reconstructs the IPv4 and UDP headers from rule 1,
+      recomputes the two checksums, and delivers the 43-octet datagram. The
+      reference implementation's test suite asserts that the result is
+      byte-for-byte identical to the input.</t>
+
+      <t>For comparison, the same datagram sent uncompressed is a 46-octet PDU,
+      92 symbols, 696 u, and <strong>41.8 seconds</strong>. Rule 1 saves 20.8
+      seconds, 50 percent, on a single short datagram. That is the whole argument for
+      <xref target="compression"/> in one number.</t>
+
+      <section anchor="app-example-hello"><name>Link Establishment</name>
+
+        <t>The exchange that precedes the datagram above, if the link was not
+        configured statically. QA1ABC proposes LID 1, an MTU of 128 octets and
+        profile 1:</t>
+
+        <artwork type="ascii-art"><![CDATA[
+   payload  16 51 41 31 41 42 43 00 80
+            |  \_______________/ \___/
+            |      "QA1ABC"      MTU = 128
+            PROPLID = 1, CALLLEN = 6
+
+   wire     89 01 16 51 41 31 41 42 43 00 80 2f ff
+            \___/                             \___/
+            long header, TYPE 2 HELLO,          FCS
+            LID 1, PARAM 1 (profile 1)
+
+   MSE      <CT>1MREIIDSINIAININTNAEEMETKKK<AR>
+            26 symbols, 250 u, 15.0 s at 20 WPM
+]]></artwork>
+
+        <t>QB2DEF is not using LID 1, so it answers with HELLO-ACK confirming
+        LID 1 for the link in both directions:</t>
+
+        <artwork type="ascii-art"><![CDATA[
+   wire     8d 01 16 51 42 32 44 45 46 00 80 f1 50
+   MSE      <CT>1MFEIIDSINTATNNNSNDEEMEKISE<AR>
+            26 symbols, 246 u, 14.8 s at 20 WPM
+]]></artwork>
+
+        <t>The exchange costs 29.8 seconds of airtime plus two turnarounds,
+        which is why <xref target="link-setup"/> says a pre-arranged
+        point-to-point link SHOULD be configured statically and skip it
+        entirely. On a link whose first datagram takes 21.0 seconds, spending
+        more than that on establishing the link is a poor trade, and the
+        information exchanged -- two call signs, an MTU and a profile
+        identifier -- is exactly what an operator can agree in advance by any
+        other means.</t>
+
+      </section>
+
+    </section>
+
+    <!-- ============================================================ -->
+    <section anchor="app-impl"><name>Reference Implementation</name>
+
+      <t>A reference implementation of NDAS and of all three mappings, in
+      Python, targeting Linux and tested on Raspberry Pi OS, accompanies this
+      document set. It provides:</t>
+
+      <ul spacing="normal">
+        <li>a <tt>tun</tt> interface presenting the NDAS link to the host;</li>
+        <li>the NDAS sublayer: framing, the frame check sequences of
+        <xref target="integrity"/>, fragmentation and reassembly, the
+        compression rules of <xref target="app-rules"/>, link state, channel
+        access and identification;</li>
+        <li>a Morse modulator producing either a keyed-carrier schedule for a
+        transmitter keyed over a control line or General-Purpose Input/Output
+        pin, or an audio tone for a single-sideband transmitter, or a complex
+        baseband stream for a software-defined radio;</li>
+        <li>a Morse demodulator using a Goertzel tone detector followed by
+        adaptive element-duration estimation, which tracks a peer whose keying
+        speed differs from nominal;</li>
+        <li>push-to-talk control over serial Request To Send and Data Terminal
+        Ready lines, over the General-Purpose Input/Output pin of a
+        CM108-class USB audio device, over a Raspberry Pi GPIO pin, and over
+        Hamlib's <tt>rigctld</tt>;</li>
+        <li>a loopback harness that runs two instances against a simulated
+        channel with additive white Gaussian noise, so that the protocol can be
+        exercised without a radio or a licence.</li>
+      </ul>
+
+      <t>The implementation is not part of this specification and where they
+      disagree, this document governs. The respects in which it does not yet
+      reflect this revision are listed in <xref target="impl-status"/>.</t>
+
+    </section>
+
+  </back>
+</rfc>

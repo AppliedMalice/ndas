@@ -1,0 +1,15 @@
+# udev rules for the NDAS proof of concept.
+# Install to /etc/udev/rules.d/99-ndas.rules
+
+# CM108-class USB audio codecs, whose GPIO 3 is used for push-to-talk by the
+# DigiRig Lite and several all-in-one cables.  The hidraw device is root-only
+# by default, which makes the cm108 PTT back end fail with EACCES.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0d8c", MODE="0660", GROUP="plugdev"
+
+# CP2102 and FT232 serial adapters, used for RTS/DTR push-to-talk and for CAT.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", MODE="0660", GROUP="dialout"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", MODE="0660", GROUP="dialout"
+
+# Great Scott Gadgets HackRF One and HackRF Pro.
+SUBSYSTEM=="usb", ATTRS{idVendor}=="1d50", ATTRS{idProduct}=="6089", MODE="0660", GROUP="plugdev"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="1d50", ATTRS{idProduct}=="cc15", MODE="0660", GROUP="plugdev"

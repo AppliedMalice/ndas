@@ -1,0 +1,50 @@
+# systemd unit for an NDAS station.
+#
+#   sudo cp setup/ndasd@.service /etc/systemd/system/
+#   sudo mkdir -p /etc/ndas
+#   sudo editor /etc/ndas/jtty.conf          # see below
+#   sudo systemctl enable --now ndasd@jtty
+#
+# /etc/ndas/jtty.conf holds the arguments, one per line or all on one:
+#
+#   NDAS_ARGS=--bearer jtty --call WB1FTL --peer W1AW --i-am-licensed
+#             --ptt serial --ptt-device /dev/ttyUSB0
+#             --audio-out default --audio-in default
+#             --tun ndas0 --local 44.0.0.1 --remote 44.0.0.2 --mtu 56
+#             --allow udp:5000
+#
+# systemctl stop is the control operator's means of ceasing transmission,
+# which the drafts require for an automatically controlled station.  Over a
+# network link that may itself fail, that is not sufficient on its own.
+
+[Unit]
+Description=NDAS station (%i)
+Documentation=file:/opt/ndas/poc/docs/OPERATING.md
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/ndas/poc
+EnvironmentFile=/etc/ndas/%i.conf
+ExecStart=/opt/ndas/poc/.venv/bin/python /opt/ndas/poc/ndasd.py $NDAS_ARGS
+# SIGINT, not SIGTERM: the daemon's handler asserts the transmit inhibit and
+# then sends a final identification, which the rules require at the end of a
+# communication.
+KillSignal=SIGINT
+TimeoutStopSec=60
+Restart=on-failure
+RestartSec=30
+
+# A TUN interface needs CAP_NET_ADMIN; nothing here needs full root.
+AmbientCapabilities=CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/ndas
+StateDirectory=ndas
+
+[Install]
+WantedBy=multi-user.target

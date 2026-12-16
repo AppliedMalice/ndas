@@ -1,0 +1,1155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE rfc [
+  <!ENTITY nbsp    "&#160;">
+  <!ENTITY zwsp   "&#8203;">
+  <!ENTITY nbhy   "&#8209;">
+  <!ENTITY wj     "&#8288;">
+]>
+<rfc xmlns:xi="http://www.w3.org/2001/XInclude"
+     docName="draft-pesce-ndas-js8-00"
+     ipr="trust200902"
+     category="exp"
+     submissionType="IETF"
+     consensus="false"
+     xml:lang="en"
+     tocInclude="true"
+     tocDepth="3"
+     symRefs="true"
+     sortRefs="true"
+     version="3">
+
+  <front>
+    <title abbrev="IPv4 over JS8">Transmission of IPv4 Datagrams over the JS8 Digital Mode</title>
+    <seriesInfo name="Internet-Draft" value="draft-pesce-ndas-js8-00"/>
+
+    <author initials="L." surname="Pesce" fullname="Larry Pesce">
+      <organization>Independent</organization>
+      <address><email>larry@secureideas.com</email></address>
+    </author>
+
+    <date/>
+    <area>Internet</area>
+
+    <keyword>JS8</keyword>
+    <keyword>JS8Call</keyword>
+    <keyword>amateur radio</keyword>
+    <keyword>narrowband</keyword>
+    <keyword>weak signal</keyword>
+    <keyword>emergency communications</keyword>
+
+    <abstract>
+      <t>This document specifies the transmission of IPv4 datagrams
+      over JS8, the eight-tone frequency-shift-keyed mode derived from FT8 and
+      implemented by the JS8Call application. It reuses the Narrowband Datagram
+      Adaptation Sublayer (NDAS) specified in the companion Morse document and
+      adds the JS8-specific segmentation, slot discipline, and encoding needed
+      to carry NDAS Protocol Data Units in JS8 frames. Two profiles are
+      defined: one operating through the application programming interface of
+      an unmodified JS8Call installation, which trades throughput for immediate
+      deployability, and one operating directly on the JS8 physical layer, which
+      carries 72 bits per frame. Usable throughput is 2.1 to 16 bit/s
+      while transmitting in every slot, or half that, 1.1 to 8 bit/s, in
+      each direction of a link, depending on the JS8 speed selected.
+      Particular attention is given to
+      JS8's dependence on a shared time reference, which is the principal
+      operational hazard in exactly the scenarios that motivate this work.</t>
+    </abstract>
+
+    <note removeInRFC="true">
+      <name>About this document</name>
+      <t>This is an individual submission and has not been adopted by any IETF
+      working group. It is the second of three related documents; see
+      <xref target="doc-set"/>. Open issues are in <xref target="open-issues"/>.</t>
+    </note>
+  </front>
+
+  <middle>
+
+    <section anchor="intro"><name>Introduction</name>
+
+      <t>JS8 is a narrowband, weak-signal keyboard-to-keyboard mode for amateur
+      high-frequency radio, derived by Jordan Sherer from the FT8 waveform of
+      <xref target="FT4FT8"/> and implemented in the JS8Call application
+      <xref target="JS8CALL"/>. Where current FT8 carries a 77-bit structured
+      message, JS8 carries free text, and where FT8 is a contest and propagation
+      reporting mode, JS8 was designed for conversation and for message
+      relaying. It is widely deployed, it decodes reliably at signal-to-noise
+      ratios of -24 dB in a 2500 Hz reference bandwidth, and it occupies between
+      25 and 250 Hz.</t>
+
+      <t>Those properties make JS8 a better IP bearer than Morse in two
+      respects: it carries forward error correction and a cyclic redundancy
+      check, so a received frame is almost always correct or absent rather than
+      subtly wrong; and it decodes at signal-to-noise ratios at which Morse
+      is inaudible. It is not, in general, faster: at the recommended Normal
+      speed it carries less than Morse at 20 words per minute, and only its
+      two fastest speeds exceed that rate, by factors of about 1.5 and 2.3
+      (<xref target="perf"/>).
+      It is worse in one respect that matters a great deal in the scenarios
+      this document set addresses: it requires both stations to agree on
+      Coordinated Universal Time to within about one second, and the
+      infrastructure that normally provides that agreement is the first thing
+      to fail. <xref target="time"/> addresses this at length.</t>
+
+      <section anchor="doc-set"><name>Relationship to the Other Documents in the Set</name>
+
+        <t>This document is the second of three. <xref target="I-D.pesce-ndas-morse"/>
+        is the anchor: it specifies the Narrowband Datagram Adaptation Sublayer
+        (NDAS), the terminology used here, and the IANA registries from which
+        this document's values are assigned. Readers MUST read the
+        "Conventions and Terminology", "The Narrowband Datagram Adaptation
+        Sublayer", "Regulatory Considerations" and "Security Considerations"
+        sections of <xref target="I-D.pesce-ndas-morse"/> before
+        implementing this document. <xref target="I-D.pesce-ndas-jtty"/>
+        specifies the JTTY mapping.</t>
+
+        <t>Like the rest of the set, this document covers IPv4 only; see the
+        "Scope and Non-Goals" section of <xref target="I-D.pesce-ndas-morse"/>.</t>
+
+        <t>This document specifies only what is specific to JS8: the physical
+        and frame characteristics of the bearer
+        (<xref target="bearer"/>), the segmentation of an NDAS PDU across JS8
+        frames (<xref target="burst"/>), the two encoding profiles
+        (<xref target="profiles"/>), slot discipline
+        (<xref target="slots"/>), and the time reference problem
+        (<xref target="time"/>). Everything else -- PDU formats, fragmentation,
+        header compression, channel access, station identification, MTU and
+        timer guidance, and the regulatory and transport analysis -- is in
+        <xref target="I-D.pesce-ndas-morse"/> and is not repeated.</t>
+
+      </section>
+
+    </section>
+
+    <section anchor="conventions"><name>Conventions and Terminology</name>
+
+      <t>The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT",
+      "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and
+      "OPTIONAL" in this document are to be interpreted as described in BCP 14
+      <xref target="RFC2119"/> <xref target="RFC8174"/> when, and only when,
+      they appear in all capitals, as shown here.</t>
+
+      <t>Terminology from the "Conventions and Terminology" section of <xref target="I-D.pesce-ndas-morse"/> applies.
+      In addition:</t>
+
+      <t>Example call signs are <tt>QA1ABC</tt> and <tt>QB2DEF</tt>, which are
+      fictional: the ITU Radio Regulations do not allocate the QAA to QZZ
+      series to any administration, so no amateur call sign begins with Q. See
+      the "Conventions and Terminology" section of
+      <xref target="I-D.pesce-ndas-morse"/>.</t>
+
+      <dl newline="false" spacing="normal">
+        <dt>Frame</dt>
+        <dd>One JS8 transmission unit: 79 eight-tone symbols carrying 75
+        information bits. Distinct from an NDAS fragment.</dd>
+        <dt>Slot</dt>
+        <dd>The fixed interval, aligned to UTC, in which a frame may be
+        transmitted. 30, 15, 10, 6 or 4 seconds depending on speed.</dd>
+        <dt>Speed</dt>
+        <dd>One of the JS8 submodes: Slow, Normal, Fast, JS8 40, or JS8 60.</dd>
+        <dt>Burst</dt>
+        <dd>The sequence of JS8 frames carrying one NDAS PDU
+        (<xref target="burst"/>).</dd>
+        <dt>Cycle</dt>
+        <dd>A single slot together with the guard time that follows it.</dd>
+      </dl>
+
+    </section>
+
+    <section anchor="bearer"><name>The JS8 Bearer</name>
+
+      <section anchor="waveform"><name>Waveform</name>
+
+        <t>JS8 uses the FT8 waveform construction
+        <xref target="FT4FT8"/>: 79 symbols of eight-tone frequency-shift
+        keying, tone spacing equal to the symbol rate, and three seven-symbol
+        Costas synchronization arrays placed at symbols 1 to 7, 37 to 43, and
+        73 to 79. The remaining 58 symbols carry three bits each, 174 bits in
+        total. JS8Call generates the tones as continuous-phase frequency-shift
+        keying without the Gaussian pulse shaping of current FT8, and maps each
+        three-bit group directly to a tone number, without FT8's Gray code
+        <xref target="JS8CALL"/>.</t>
+
+        <t>The information content is 75 bits. A 12-bit cyclic redundancy check
+        is appended, giving 87 bits, which are encoded with a rate-1/2
+        low-density parity-check code to the 174 transmitted bits. This is the
+        frame structure of the original FT8 protocol, which JS8 retained when
+        FT8 moved to a 77-bit message, a 14-bit check and an LDPC(174,91) code;
+        JS8 therefore carries two information bits fewer than current FT8, and
+        its code has dimension 87 rather than 91.</t>
+
+        <t>The practical consequence for this document is that a JS8 frame is an
+        atomic 75-bit unit that either arrives intact or does not arrive. The
+        residual undetected error rate after the LDPC decoder and the 12-bit
+        check is low enough that the NDAS frame check sequence is redundant;
+        <xref target="profiles"/> disables it.</t>
+
+      </section>
+
+      <section anchor="speeds"><name>Speeds</name>
+
+        <table anchor="tbl-speeds">
+          <name>JS8 speeds. Sensitivity is the 50 percent decode threshold in a 2500 Hz reference bandwidth.</name>
+          <thead>
+            <tr><th>Speed</th><th align="right">Slot</th><th align="right">Tx time</th>
+                <th align="right">Bandwidth</th><th align="right">Duty</th>
+                <th align="right">Sensitivity</th>
+                <th align="right">Native bit/s</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Slow</td><td align="right">30 s</td><td align="right">25.28 s</td><td align="right">25 Hz</td><td align="right">84%</td><td align="right">-28 dB</td><td align="right">2.40</td></tr>
+            <tr><td>Normal</td><td align="right">15 s</td><td align="right">12.64 s</td><td align="right">50 Hz</td><td align="right">84%</td><td align="right">-24 dB</td><td align="right">4.80</td></tr>
+            <tr><td>Fast</td><td align="right">10 s</td><td align="right">7.90 s</td><td align="right">80 Hz</td><td align="right">79%</td><td align="right">-20 dB</td><td align="right">7.20</td></tr>
+            <tr><td>JS8 40</td><td align="right">6 s</td><td align="right">3.95 s</td><td align="right">160 Hz</td><td align="right">66%</td><td align="right">-18 dB</td><td align="right">12.00</td></tr>
+            <tr><td>JS8 60</td><td align="right">4 s</td><td align="right">2.53 s</td><td align="right">250 Hz</td><td align="right">63%</td><td align="right">-16 dB</td><td align="right">18.00</td></tr>
+          </tbody>
+        </table>
+
+        <t>"Native bit/s" is 72 payload bits divided by the slot period, the
+        upper bound achievable by the J-NATIVE profile of
+        <xref target="j-native"/> before the burst header of
+        <xref target="burst"/> is deducted. The speeds differ by symbol rate
+        and, between Normal and the others, by the Costas arrays used
+        (<xref target="j-native"/>); the frame structure is identical, which
+        is why the payload per frame does not change. In every row the bandwidth is eight times the
+        symbol rate and the transmit time is 79 symbol periods, from the
+        per-speed symbol lengths of 3840, 1920, 1200, 600 and 384 samples at
+        12000 samples per second given in <xref target="JS8CALL"/>.</t>
+
+        <t>JS8 40 was previously called Turbo. JS8 60 is defined in the source
+        of <xref target="JS8CALL"/> but disabled there, and is offered by
+        <xref target="JS8CALL-IMPROVED"/>; it transmits for 2.53 seconds in a
+        4-second interval and is the least proven of the speeds.
+        Implementations MUST NOT default to JS8 60 and
+        SHOULD warn the operator that its 250 Hz bandwidth loses the margin
+        under the 500 Hz automatic-control threshold discussed in
+        the "Automatic Control" section of <xref target="I-D.pesce-ndas-morse"/>, and that at -16 dB it
+        gives up most of the weak-signal advantage that motivates using JS8 at
+        all.</t>
+
+        <t>The RECOMMENDED default is Normal. It has the widest deployment, the
+        best-understood behaviour, 50 Hz of bandwidth, and 4.27 bit/s of
+        goodput (<xref target="tbl-goodput"/>). Fast is
+        the RECOMMENDED choice where the signal-to-noise ratio measured over at
+        least one hour has stayed above -15 dB.</t>
+
+      </section>
+
+      <section anchor="frame-types"><name>Frame Types and the Payload Available to NDAS</name>
+
+        <t>The 75 information bits of a JS8 frame are a 72-bit message field
+        followed by a three-bit transmission-type field of three flags: first
+        frame of a message, last frame of a message, and data
+        <xref target="JS8CALL"/>. When the data flag is clear, the message
+        field begins with a frame type: 000 heartbeat, 001 compound call sign,
+        010 compound directed, 011 directed, and a leading 1 for data, whose
+        second bit selects a modified Huffman code or an (s,c)-dense code at
+        the word level. When the data flag is set, all 72 bits are
+        dense-coded text with no type prefix. Every value of both fields is
+        therefore in use: JS8 has no unassigned frame type. Nor does JS8Call
+        discard a frame it cannot interpret; it tries each of its unpacking
+        rules in turn and displays to its operator either the first
+        interpretation that succeeds or the raw characters of the frame.</t>
+
+        <t>An NDAS frame carried as JS8 data would therefore be decoded as text
+        and displayed by every unmodified JS8Call within range, which is both
+        useless and, on a shared channel, antisocial. J-NATIVE avoids this
+        through the cyclic redundancy check instead. JS8Call computes the
+        12-bit check and then exclusive-ORs it with the constant 42 (decimal)
+        before transmission and before comparison on receipt. A J-NATIVE frame
+        uses a different constant, denoted JS8-NDAS-MASK, in place of 42, so
+        an unmodified JS8Call finds that the check fails and discards the frame
+        silently, exactly as it discards noise. A J-NATIVE receiver decodes each
+        candidate once and tests the check against both constants: a match with
+        42 is an ordinary JS8 frame, a match with JS8-NDAS-MASK is an NDAS
+        frame. The cost is that a wrongly decoded frame has two chances, rather
+        than one, of passing a check, which doubles the small residual error
+        rate discussed in <xref target="waveform"/>; it costs no payload.</t>
+
+        <t>In a J-NATIVE frame all 72 bits of the message field are opaque to
+        JS8 and are interpreted as specified in <xref target="burst"/>. The
+        three transmission-type bits MUST be sent as zero and MUST be ignored
+        on receipt; they are reserved for future use.</t>
+
+        <t>JS8-NDAS-MASK is a placeholder, not an assigned value; see
+        <xref target="iana"/>. Until a value is agreed, implementations of
+        J-NATIVE MUST be configurable with the value to use, MUST NOT use 42,
+        and SHOULD be operated only on a pre-arranged frequency agreed with the
+        other station.</t>
+
+        <t>The payload available to NDAS is therefore 72 bits, nine octets, per
+        frame.</t>
+
+      </section>
+
+    </section>
+
+    <section anchor="burst"><name>Bursts: Carrying an NDAS PDU Across Frames</name>
+
+      <t>Nine octets per frame is smaller than any useful NDAS PDU. The
+      eight-fragment limit of the "Fragmentation and Reassembly" section of <xref target="I-D.pesce-ndas-morse"/>
+      would cap a datagram at 64 octets if each JS8 frame carried one NDAS
+      fragment, which is below the 128-octet default MTU. This document
+      therefore interposes a segmentation layer between NDAS and the JS8 frame:
+      one NDAS PDU is carried in a <em>burst</em> of one to sixteen frames,
+      and NDAS fragmentation operates above that. The maximum PDU size on a
+      JS8 link, NDAS header included, is therefore 128 octets. This is a
+      different quantity from the NDAS MTU, the largest datagram a station
+      will reassemble; the relationship between them is given at the end of
+      this section.</t>
+
+      <t>The first octet of the 72-bit frame payload is the burst header:</t>
+
+      <artwork type="ascii-art" align="center"><![CDATA[
+     0   1   2   3   4   5   6   7
+   +---+---+---+---+---+---+---+---+
+   | S | E |  BID  |     INDEX     |
+   +---+---+---+---+---+---+---+---+
+]]></artwork>
+
+      <dl newline="false" spacing="normal">
+        <dt>S (bit 0), Start</dt>
+        <dd>Set in the first frame of a burst. INDEX MUST be 0 in that
+        frame.</dd>
+        <dt>E (bit 1), End</dt>
+        <dd>Set in the last frame of a burst. A single-frame burst sets both S
+        and E.</dd>
+        <dt>BID (bits 2-3), Burst Identifier</dt>
+        <dd>Incremented modulo 4 for each new burst sent on the link. It allows
+        a receiver to distinguish a retransmitted burst from the next one, and
+        to discard frames of an abandoned burst.</dd>
+        <dt>INDEX (bits 4-7), Frame Index</dt>
+        <dd>The zero-based position of this frame within the burst, 0 to 15.</dd>
+      </dl>
+
+      <t>The remaining eight octets carry a segment of the NDAS PDU. All
+      segments except the last are exactly eight octets. The last segment is one
+      to eight octets, and its length is not transmitted: because the NDAS PDU
+      length is determinable from the PDU itself -- the header gives the type,
+      the type gives the frame check sequence width, and for data PDUs the
+      payload length follows from the compression rule or the IP header -- the
+      receiver knows where the PDU ends and treats any trailing octets of the
+      final frame as padding. Padding octets MUST be zero and a receiver MUST
+      discard the burst if they are not.</t>
+
+      <t>A receiver reassembles a burst when it has received frames with the
+      same BID at every index from 0 to the index of the frame bearing E, with
+      the frame at index 0 bearing S. A burst with a missing frame MUST be
+      discarded; there is no partial delivery. A burst MUST be discarded when
+      T_burst, defaulting to four slot periods after the most recently received
+      frame of that burst, expires.</t>
+
+      <t>The burst header costs one octet in nine, 11.1 percent. Several
+      narrower layouts were considered -- an index of four bits with S and E
+      alone is six bits -- but none leaves the segment octet-aligned, and the
+      complexity of a non-aligned segment is not worth 3 percent on a link whose
+      dominant cost is elsewhere.</t>
+
+      <table anchor="tbl-goodput">
+        <name>Goodput after the burst header, and time to move a full 128-octet PDU, assuming consecutive slots. Halve the rate and double the time under the even/odd allocation of <xref target="slots"/>.</name>
+        <thead>
+          <tr><th>Speed</th><th align="right">bit/s</th>
+              <th align="right">frames for 128 octets</th><th align="right">time</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Slow</td><td align="right">2.13</td><td align="right">16</td><td align="right">8.0 min</td></tr>
+          <tr><td>Normal</td><td align="right">4.27</td><td align="right">16</td><td align="right">4.0 min</td></tr>
+          <tr><td>Fast</td><td align="right">6.40</td><td align="right">16</td><td align="right">2.7 min</td></tr>
+          <tr><td>JS8 40</td><td align="right">10.67</td><td align="right">16</td><td align="right">1.6 min</td></tr>
+          <tr><td>JS8 60</td><td align="right">16.00</td><td align="right">16</td><td align="right">1.1 min</td></tr>
+        </tbody>
+      </table>
+
+      <t>A 128-octet PDU exactly fills a sixteen-frame burst. Because the PDU
+      size includes the NDAS header, a datagram of the default NDAS MTU of
+      128 octets in the "MTU" section of <xref target="I-D.pesce-ndas-morse"/>
+      does not fit one burst when sent uncompressed: with its one-octet short
+      header, and the NDAS FCS omitted as in J-NATIVE and J-API, it is a
+      129-octet PDU, seventeen frames, and is therefore sent as two NDAS
+      fragments. A compressed datagram usually does fit: rule 1 reduces a
+      128-octet IPv4 and UDP datagram to a 102-octet PDU. NDAS fragmentation
+      of up to eight PDUs, each carrying up to 127 octets of datagram after
+      its short header, places an upper bound of 1016 octets on the NDAS MTU
+      of a JS8 link. Implementations SHOULD keep the NDAS MTU at its default
+      of 128 octets, which exceeds the 68-octet IPv4 minimum discussed in the
+      same section.</t>
+
+    </section>
+
+    <section anchor="profiles"><name>Profiles</name>
+
+      <t>Two profiles are defined, J-API and J-NATIVE, together with a variant
+      of J-API that retains the NDAS frame check sequence. Both profiles set
+      the NDAS frame check sequence to omitted, because the JS8 cyclic
+      redundancy check and low-density parity-check code already protect every
+      frame. A second check would cost one or two octets per PDU: 11 to 22
+      percent of a PDU that fits in a single frame, falling to about 1.6
+      percent of a full 128-octet PDU.</t>
+
+      <table anchor="tbl-profiles">
+        <name>JS8 mapping profiles</name>
+        <thead><tr><th align="right">ID</th><th>Name</th><th>NDAS FCS</th><th>Requires</th></tr></thead>
+        <tbody>
+          <tr><td align="right">0</td><td>J-API</td><td>omitted</td><td>An unmodified JS8Call and its API.</td></tr>
+          <tr><td align="right">1</td><td>J-NATIVE</td><td>omitted</td><td>A JS8 modem and the check constant JS8-NDAS-MASK.</td></tr>
+          <tr><td align="right">2</td><td>J-API-FCS</td><td>16-bit</td><td>As J-API, with the NDAS FCS retained.</td></tr>
+          <tr><td align="right">3-15</td><td colspan="3">Unassigned.</td></tr>
+        </tbody>
+      </table>
+
+      <t>Profile identifiers are carried in the PARAM field of HELLO and
+      HELLO-ACK as specified in the "Link Establishment and Link Identifiers" section of <xref target="I-D.pesce-ndas-morse"/>, and are scoped to this mapping.</t>
+
+      <section anchor="j-native"><name>J-NATIVE</name>
+
+        <t>J-NATIVE operates directly on the JS8 physical layer. An
+        implementation generates and demodulates the waveform of
+        <xref target="waveform"/> itself, and the 72-bit payload is the burst
+        frame of <xref target="burst"/> with no further encoding. This is the
+        RECOMMENDED profile where the implementation can supply a JS8 modem.</t>
+
+        <t>The JS8 physical layer is defined by the source code of
+        <xref target="JS8CALL"/> at the release cited, which is the normative
+        reference for every detail not stated here; <xref target="FT4FT8"/>
+        describes the related FT8 design and is informative only. An
+        implementation MUST interoperate bit-for-bit with that source for the
+        ordinary frames it sends and receives, so that it can receive
+        heartbeats and directed messages from ordinary JS8 stations and send
+        the identification frames of <xref target="ident"/>. In particular,
+        and as found in that source:</t>
+
+        <ul spacing="normal">
+          <li>The 12-bit check is an augmented cyclic redundancy check with
+          generator polynomial 0xC06, computed over the 75 information bits
+          followed by zero bits to a length of eleven octets, and
+          exclusive-ORed with 42, or with JS8-NDAS-MASK in an NDAS frame
+          (function CRC12 in JS8.cpp).</li>
+          <li>The LDPC(174,87) code is the one whose parity table appears in
+          JS8.cpp, derived from the original FT8 table
+          ldpc_174_87_params.f90. The 29 parity symbols occupy symbols 8 to
+          36 and the 29 symbols carrying the 87 information and check bits
+          occupy symbols 44 to 72.</li>
+          <li>The Costas arrays at Normal speed are 4,2,5,6,1,3,0 in all three
+          positions. At the other speeds they are 0,6,2,3,5,4,1, then
+          1,5,0,2,3,6,4, then 2,5,0,6,4,1,3. Both differ from FT8's
+          3,1,4,0,6,5,2.</li>
+          <li>Transmission begins 0.5 seconds after the slot boundary at Slow
+          and Normal, 0.2 seconds at Fast, and 0.1 seconds at JS8 40 and
+          JS8 60.</li>
+        </ul>
+
+        <t>Receiving ordinary JS8 traffic is not optional:
+        it is how the implementation satisfies the listen-before-transmit
+        requirement of <xref target="slots"/> in a way
+        that respects other users of the sub-band, and how it notices that a
+        human is trying to get its operator's attention.</t>
+
+      </section>
+
+      <section anchor="j-api"><name>J-API</name>
+
+        <t>J-API carries NDAS PDUs as JS8Call directed message text through the
+        JSON application programming interface that JS8Call offers over TCP and
+        UDP. It exists because it works today, with an unmodified JS8Call, on
+        any station already set up for JS8, and because it inherits JS8Call's
+        decoder, waterfall, operator interface and transmit control. It is
+        considerably slower than J-NATIVE, for reasons given in
+        <xref target="j-api-cost"/>.</t>
+
+        <section anchor="j-api-encoding"><name>Encoding</name>
+
+          <t>The NDAS PDU is encoded in base 32 over a 32-character alphabet of
+          uppercase letters and digits, five bits per character, most
+          significant bit first, zero-padded on the right to a whole number of
+          characters. The default alphabet is the twenty-six uppercase letters
+          and ten digits with J, Q, X and Z removed, in the order</t>
+
+          <artwork type="ascii-art"><![CDATA[
+    A B C D E F G H I K L M N O P R S T U V W Y 0 1 2 3 4 5 6 7 8 9
+]]></artwork>
+
+          <t>so that the character at index i carries the value i. J, Q, X and Z
+          are removed because JS8's text encoding is a frequency-weighted
+          variable-length code and those four are the least frequent letters of
+          English, so they occupy the longest codes. This is a heuristic, not a
+          measurement, and is weaker than it looks: at Normal speed JS8Call
+          packs each data frame with whichever of its Huffman code and its
+          dense code fits more characters, and at the other speeds it uses the
+          dense code alone <xref target="JS8CALL"/>, so the cost of a character
+          depends on the speed; see <xref target="calibration"/>.</t>
+
+          <t>The encoded text is prefixed with the two characters
+          <tt>ND</tt> and sent as a JS8Call directed message to the peer's call
+          sign, that is, by submitting the text
+          <tt>&lt;peercall&gt; ND&lt;base32&gt;</tt>, with a space and no
+          colon. JS8Call adds the sender's call sign, so the message as decoded
+          at the peer reads
+          <tt>&lt;sendercall&gt;: &lt;peercall&gt; ND&lt;base32&gt;</tt>.
+          The prefix serves two purposes: it guarantees that the message text
+          cannot be mistaken for one of JS8Call's directed-message command
+          tokens, which are matched at the start of the message body, and it
+          lets a receiving implementation distinguish NDAS traffic from a human
+          sending it a message. A receiver MUST ignore a directed message whose
+          body does not begin with <tt>ND</tt>, and MUST surface such a message
+          to the operator, since it is probably a person asking a question.</t>
+
+          <t>No burst header is used in J-API: JS8Call performs its own
+          segmentation and reassembly of a long message across frames and
+          delivers the complete text to the API. One directed message carries
+          exactly one NDAS PDU.</t>
+
+        </section>
+
+        <section anchor="j-api-interface"><name>Interface</name>
+
+          <t>JS8Call offers a newline-delimited JSON interface over TCP and
+          UDP. In the source of both <xref target="JS8CALL"/> and
+          <xref target="JS8CALL-IMPROVED"/> the default ports are 2442 for TCP
+          and 2242 for UDP, though some documentation gives 2242 for the
+          interface as a whole; an implementation MUST make the port and
+          transport configurable and MUST NOT assume either default. The
+          messages this mapping uses are:</t>
+
+          <dl newline="false" spacing="normal">
+            <dt><tt>TX.SEND_MESSAGE</tt></dt>
+            <dd>Sent to JS8Call to queue a message for transmission.</dd>
+            <dt><tt>RX.DIRECTED</tt></dt>
+            <dd>Received from JS8Call when a directed message addressed to this
+            station has been decoded. This is the event that delivers an NDAS
+            PDU.</dd>
+            <dt><tt>RX.ACTIVITY</tt>, <tt>RX.SPOT</tt></dt>
+            <dd>Received for other decoded traffic. Used for channel occupancy
+            estimation and for the listen-before-transmit requirement.</dd>
+            <dt><tt>STATION.GET_CALLSIGN</tt>, <tt>MODE.GET_SPEED</tt>,
+            <tt>RIG.GET_FREQ</tt></dt>
+            <dd>Used to learn the configured call sign, speed and dial
+            frequency, answered by <tt>STATION.CALLSIGN</tt>,
+            <tt>MODE.SPEED</tt> and <tt>RIG.FREQ</tt> respectively. An
+            implementation MUST read these from JS8Call rather than configure
+            them separately, to avoid the two disagreeing. JS8Call also sends
+            <tt>STATION.STATUS</tt> unprompted on changes of state, carrying
+            frequency and speed; that message does not carry the call sign, and
+            <tt>STATION.GET_STATUS</tt> returns only the operator's free-text
+            status message.</dd>
+            <dt><tt>RIG.PTT</tt></dt>
+            <dd>Received when JS8Call keys and unkeys the transmitter. Used to
+            learn when a queued message has actually been sent
+            (<xref target="slots"/>).</dd>
+            <dt><tt>RIG.SET_FREQ</tt></dt>
+            <dd>OPTIONAL frequency control.</dd>
+          </dl>
+
+          <t>An implementation MUST treat the API as an unreliable local
+          transport: it MUST reconnect on failure, MUST NOT assume a message
+          queued for transmission was transmitted, and MUST NOT rely on API
+          message ordering to infer on-air ordering. It MUST bound the number
+          of messages it queues to JS8Call, because JS8Call's transmit queue has
+          no flow control toward the API client and a queue of ten messages at
+          Normal speed is twenty minutes of committed airtime that the operator
+          cannot easily cancel. The RECOMMENDED bound is one.</t>
+
+        </section>
+
+        <section anchor="calibration"><name>Alphabet Calibration</name>
+
+          <t>The default alphabet of <xref target="j-api-encoding"/> is chosen
+          by inference from English letter frequency, not by measuring JS8's
+          encoder. Implementations SHOULD provide a calibration procedure
+          that measures the real cost, as follows: for each candidate character,
+          submit to JS8Call a message consisting of the two-character prefix
+          followed by that character repeated enough times to require several
+          frames, observe the number of frames JS8Call produces, and derive the
+          per-character cost. Select the 32 cheapest. The resulting alphabet is
+          implementation-specific and both ends of a link MUST use the same one,
+          so a calibrated alphabet MUST be exchanged out of band and MUST NOT be
+          inferred.</t>
+
+          <t>This is an unsatisfying mechanism and it is in this document only
+          because JS8's text encoder is a property of the application rather
+          than of the protocol, and will change between versions. It is a good
+          reason to prefer J-NATIVE.</t>
+
+        </section>
+
+        <section anchor="j-api-cost"><name>The Cost of J-API</name>
+
+          <t>J-API is slower than J-NATIVE by a factor of roughly 1.7 to 2.5,
+          and the loss comes from three places. First, five payload bits are
+          carried in one text character, and a text character costs between
+          2.5 and 14 bits of frame budget in JS8's variable-length encoding;
+          even at the favourable end this is a loss. Second, a JS8Call directed
+          message carries the sender's call sign, which costs part of the first
+          frame. Third, the two-character prefix costs ten bits of frame budget
+          per PDU.</t>
+
+          <t>The honest estimate, pending measurement, is that a J-API link
+          delivers 40 to 60 percent of the corresponding J-NATIVE goodput: on
+          the order of 1.7 to 2.6 bit/s at Normal speed. Implementations SHOULD
+          report measured goodput to the operator rather than a computed figure,
+          and <xref target="open-issues"/> records that the figures in this
+          section need replacing with measurements.</t>
+
+          <t>What J-API buys for that is substantial and should not be
+          dismissed: no modem to write, no check constant to agree, full
+          interoperability with the JS8Call ecosystem including its message
+          relaying and store-and-forward inbox, and an operator interface that
+          an experienced JS8 operator already understands. For a first
+          deployment it is the right choice.</t>
+
+        </section>
+
+      </section>
+
+    </section>
+
+    <section anchor="slots"><name>Slot Discipline</name>
+
+      <t>JS8 is slotted: a frame may only begin at a slot boundary aligned to
+      UTC. Two stations that transmit in the same slot will collide, so slot
+      allocation must be deterministic and MUST NOT require negotiation, since
+      negotiating it costs more than the traffic it protects. The allocation
+      rule and listen-before-transmit procedure below apply to J-NATIVE; J-API,
+      which cannot choose its slots, is covered at the end of this
+      section.</t>
+
+      <t>The rule is: order the two call signs of a link as octet strings using
+      the ordering of their uppercase US-ASCII representation. The station with
+      the lexicographically <em>lower</em> call sign transmits in even slots and
+      the station with the higher call sign transmits in odd slots, where a slot
+      is even if the number of whole slot periods elapsed since 00:00:00 UTC
+      of the current day is even. Every slot period of
+      <xref target="tbl-speeds"/> divides the 86400 seconds of a day an even
+      number of times, so the parity alternates without a break across
+      minute, hour and day boundaries. (Counting from the UTC minute instead
+      would fail at JS8 60, which has fifteen slots per minute.) Both stations
+      compute this from the call signs they exchanged in HELLO, or from their
+      static configuration.</t>
+
+      <t>Consequences and requirements:</t>
+
+      <ul spacing="normal">
+        <li>A station MUST NOT transmit in a slot allocated to its peer, even
+        when it has a full transmit queue and the peer is idle. Half the
+        capacity of the link is structurally unavailable to each station. At
+        Normal speed this means a station sends at 2.13 bit/s, half the
+        4.27 bit/s of <xref target="tbl-goodput"/>, even while the reverse
+        direction is idle. This is a real cost and is the principal
+        disadvantage of a slotted bearer for IP carriage.</li>
+        <li>A station MAY transmit in a slot allocated to its peer if the peer
+        has signalled that it has nothing to send. No mechanism for that signal
+        is defined in this revision; see <xref target="open-issues"/>.</li>
+        <li>On a link where one station is a gateway serving mostly inbound
+        traffic, the operator SHOULD consider an asymmetric arrangement in which
+        the busy station takes three of every four slots, configured
+        identically at both ends, subject to the duty-cycle limit discussed in
+        <xref target="open-issues"/>. This document does not define a way to
+        negotiate it.</li>
+        <li>Where more than two stations share a frequency, slot discipline
+        between links is not defined and collisions will occur. JS8's signal
+        subtraction and multiple-decode capability recovers some of them. A
+        station MUST apply the listen-before-transmit procedure below and the
+        duty-cycle rule of the "Channel Access" section of
+        <xref target="I-D.pesce-ndas-morse"/> regardless of slot
+        allocation.</li>
+      </ul>
+
+      <t>The "Channel Access" section of <xref target="I-D.pesce-ndas-morse"/>
+      requires a station to observe the channel for T_lbt before every
+      transmission. On an active slotted link that test could never pass: the
+      peer occupies the channel until a few seconds before each of the
+      station's own slots. On a JS8 link its intent, that a station does not
+      transmit over another user of the channel, is met as follows:</t>
+
+      <ul spacing="normal">
+        <li>Channel acquisition. Before its first transmission on a link, and
+        before transmitting after the link has been idle in both directions
+        for longer than T_lbt plus one slot period, a station MUST observe the
+        channel for at least T_lbt, extended to the next of its own slot
+        boundaries, and MUST defer as that section specifies if it detects a
+        signal. Deferral periods are rounded up to whole slot periods.</li>
+        <li>Active link. Thereafter a station transmits in each of its own
+        slots in which it has traffic, unless during the preceding slot or
+        guard time it detected, within the passband the link uses, a signal
+        that it could not attribute to its peer: an ordinary JS8 frame from
+        another station, an NDAS frame of another link, or energy it could
+        not decode. In that case it MUST treat the slot as busy and defer as
+        for channel acquisition.</li>
+      </ul>
+
+      <t>Because transmission occupies between 63 and 84 percent of the slot,
+      and begins 0.1 to 0.5 seconds after the slot boundary
+      (<xref target="j-native"/>), the guard time between the end of a
+      transmission and the next slot boundary is about 1.4 seconds at JS8 60,
+      1.9 to 2.0 seconds at Normal, Fast and JS8 40, and 4.2 seconds at Slow.
+      An implementation MUST complete its
+      transmit-to-receive turnaround within that guard time, which rules out
+      manual push-to-talk operation and requires either voice-operated switching
+      with a fast release or, preferably, a control line.</t>
+
+      <t>J-API cannot apply the even/odd rule. JS8Call itself chooses the slot
+      in which a queued message begins, and sends the frames of a multi-frame
+      message in consecutive slots; the API offers no way to select a slot. A
+      J-API link is therefore operated half duplex, by turn-taking, with slot
+      timing left to JS8Call:</t>
+
+      <ul spacing="normal">
+        <li>An implementation MUST NOT submit a message to JS8Call while a
+        message from its peer is being received: from the first
+        <tt>RX.ACTIVITY</tt> event at the peer's frequency offset until the
+        <tt>RX.DIRECTED</tt> event that completes the message, or until T_burst
+        (<xref target="burst"/>) after the last such activity if none
+        arrives.</li>
+        <li>After the end of the peer's message it MUST wait a further guard of
+        at least one slot period before submitting, so that the peer has
+        returned to receive.</li>
+        <li>It MUST NOT submit a message while its own previous message is
+        still being transmitted, as indicated by <tt>RIG.PTT</tt> events.</li>
+        <li>Before each submission it MUST apply the channel-acquisition step
+        above, treating <tt>RX.ACTIVITY</tt> and <tt>RX.SPOT</tt> events from
+        stations other than its peer, within the passband the link uses, as a
+        detected signal.</li>
+      </ul>
+
+      <t>Two stations that both submit after a quiet interval can still begin
+      in the same slot. As on any NDAS link, the collision shows up only as
+      lost PDUs, and it is mitigated by the random deferral of the "Channel
+      Access" section of <xref target="I-D.pesce-ndas-morse"/>.</t>
+
+    </section>
+
+    <section anchor="time"><name>The Time Reference Problem</name>
+
+      <t>This section exists because the failure mode it describes will, in the
+      author's judgement, account for most failed deployments.</t>
+
+      <t>JS8's decoder searches a limited window around the expected slot
+      boundary. In practice both stations must agree on UTC to within
+      approximately one second at Slow, Normal and Fast, and more tightly at
+      JS8 40 and JS8 60. The usual source of that agreement is the Network Time Protocol,
+      which requires exactly the infrastructure whose absence motivates using HF
+      radio in the first place. A JS8 link between two stations with no network
+      connection and no other time source will not work, and will fail in a way
+      that looks like a propagation problem: a clean waterfall trace and no
+      decodes.</t>
+
+      <t>Therefore, an implementation of either profile:</t>
+
+      <ul spacing="normal">
+        <li>MUST display or log its current estimate of UTC offset and the
+        source of that estimate, so that the operator can distinguish a timing
+        failure from a propagation failure;</li>
+        <li>MUST refuse to transmit, and report the reason, if its time source
+        has an estimated error exceeding the time-error bound: one second at
+        Slow, Normal and Fast, and half a second at JS8 40 and JS8 60. A
+        larger error risks both missing the peer's decoding window and
+        running into the peer's slot, whose guard time at most speeds is under
+        two seconds (<xref target="slots"/>);</li>
+        <li>SHOULD support a Global Navigation Satellite System receiver as a
+        time source. A GNSS module costing a few units of currency provides a
+        pulse-per-second output and is the single most useful accessory for an
+        off-grid JS8 station. Note that GNSS is itself infrastructure and may be
+        unavailable in the scenarios contemplated here;</li>
+        <li>SHOULD support a temperature-compensated real-time clock with
+        battery backup, and SHOULD record the clock's measured drift rate so
+        that it can be extrapolated. A clock characterized to 1 part per million
+        holds one second for eleven days;</li>
+        <li>MAY support a time-signal receiver for a standard-frequency station,
+        and SHOULD document which, since the available stations differ by
+        region;</li>
+        <li>SHOULD implement the drift estimation that <xref target="JS8CALL"/>
+        provides, in which the station adjusts its own offset from the observed
+        timing of decoded transmissions by other stations. This is the only
+        method on the list that requires no additional hardware and no
+        infrastructure, and it works as long as at least one station on the band
+        has good time. It cannot bootstrap a two-station link where both are
+        wrong.</li>
+      </ul>
+
+      <t>The deeper point is architectural. If the deployment scenario is one in
+      which no time infrastructure survives, then a slotted mode is the wrong
+      choice, and the operator should use the Morse mapping of
+      <xref target="I-D.pesce-ndas-morse"/> or the JTTY mapping of
+      <xref target="I-D.pesce-ndas-jtty"/>, neither of which requires any shared
+      time reference at all. JS8 is the better bearer when time is available and
+      the worse bearer when it is not, and a deployment that cannot be sure
+      which case it is in SHOULD provision more than one mapping. An
+      implementation SHOULD be able to fall back from JS8 to JTTY or Morse on
+      the same radio, and SHOULD do so automatically when the time source is
+      lost.</t>
+
+    </section>
+
+    <section anchor="ident"><name>Station Identification</name>
+
+      <t>47 CFR 97.119 <xref target="CFR97"/> and its equivalents require
+      periodic identification; see
+      the "Station Identification" section of <xref target="I-D.pesce-ndas-morse"/> for the general
+      requirement.</t>
+
+      <t>In J-API, identification is automatic: JS8Call includes the station's
+      call sign in every directed message it sends, and the operator has already
+      configured it. An implementation MUST NOT suppress it and MUST verify at
+      startup, via <tt>STATION.GET_CALLSIGN</tt>, that a call sign is
+      configured.</t>
+
+      <t>In J-NATIVE, NDAS frames carry no call sign. An implementation
+      MUST therefore transmit, at least once per 540 seconds in which it has
+      transmitted at all, and at the end of a communication, a standard JS8
+      heartbeat or directed-message frame containing its call sign, encoded
+      exactly as <xref target="JS8CALL"/> does, with the ordinary check
+      constant, so that any JS8 station can decode it. This is both the
+      regulatory identification and the courtesy that tells other occupants
+      of the sub-band who is using it. The periodic identification costs one
+      slot per nine minutes. As a share of all slots that is 5.6 percent at
+      Slow, 2.8 percent at Normal, 1.9 percent at Fast, 1.1 percent at
+      JS8 40 and 0.7 percent at JS8 60; as a share of the slots a station owns
+      under the even/odd allocation of <xref target="slots"/> it is twice
+      that.</t>
+
+    </section>
+
+    <section anchor="perf"><name>Expected Performance</name>
+
+      <t>All figures assume an error-free channel and are upper bounds.</t>
+
+      <t>Two rates must be distinguished and are easily confused.
+      <xref target="tbl-goodput"/> gives the rate a station achieves while it is
+      transmitting in <em>every consecutive slot</em>: 64 payload bits per slot
+      period. Under the even/odd slot allocation of <xref target="slots"/> a
+      station owns only half the slots, so the rate it actually achieves is half
+      the table figure -- 2.13 bit/s per direction at Normal speed, not 4.27 --
+      and the two directions together still total the table figure. Every time
+      in <xref target="tbl-examples"/> is therefore doubled relative to a
+      consecutive-slot calculation, and the table states the doubled
+      value.</t>
+
+      <table anchor="tbl-examples">
+        <name>Time to move representative payloads, J-NATIVE at Normal speed, with compression rules 1 and 2 provisioned, under the even/odd slot allocation of <xref target="slots"/> (one frame per 30 s)</name>
+        <thead><tr><th>Payload</th><th align="right">NDAS PDU</th>
+          <th align="right">frames</th><th align="right">time</th></tr></thead>
+        <tbody>
+          <tr><td>ICMP echo request, 8-octet payload, rule 2</td><td align="right">15 octets</td><td align="right">2</td><td align="right">60 s</td></tr>
+          <tr><td>UDP, 20-octet payload, rule 1</td><td align="right">22 octets</td><td align="right">3</td><td align="right">90 s</td></tr>
+          <tr><td>UDP, 64-octet payload, rule 1</td><td align="right">66 octets</td><td align="right">9</td><td align="right">4.5 min</td></tr>
+          <tr><td>128-octet NDAS PDU, full burst</td><td align="right">128 octets</td><td align="right">16</td><td align="right">8.0 min</td></tr>
+          <tr><td>576-octet IPv4 datagram, NDAS-fragmented</td><td align="right">4 x 128 + 69</td><td align="right">73</td><td align="right">36.5 min</td></tr>
+        </tbody>
+      </table>
+
+      <t>Comparison across the document set, stated as the rate achieved while
+      transmitting: Morse at 20 WPM in M-OPT16 gives 7.11 bit/s; JS8 Normal
+      gives 4.27 bit/s and JS8 40 gives 10.67 bit/s; JTTY in its native profile
+      gives 15.89 bit/s. Halve any of them for one direction of a symmetric
+      bidirectional link; for JS8 the even/odd slot allocation is that
+      halving, not an additional one. JS8's
+      advantage is not throughput but sensitivity: at -24 dB it decodes where
+      Morse at 20 WPM is inaudible, and the choice between them is therefore a
+      choice between speed on a good path and any communication at all on a bad
+      one. A deployment that can run both SHOULD, and SHOULD select between them
+      on measured signal-to-noise ratio rather than on a schedule.</t>
+
+      <t>None of these figures makes a conventional interactive application
+      viable. The delay-tolerant architecture of <xref target="RFC4838"/>
+      remains the recommended way to use any of these links, for the reasons
+      set out in the "Transport and Application Guidance" section of <xref target="I-D.pesce-ndas-morse"/>.</t>
+
+    </section>
+
+    <section anchor="iana"><name>IANA Considerations</name>
+
+      <t>This document requests the registration of one value in the "NDAS
+      Bearer Mappings" registry created by <xref target="I-D.pesce-ndas-morse"/>:
+      the name <tt>JS8</tt>, described as "JS8 frame mapping", referencing this
+      document.</t>
+
+      <t>Profile identifiers for this mapping, as listed in
+      <xref target="tbl-profiles"/>, are scoped to the mapping and are not
+      separately registered; the "NDAS Bearer Mappings" section of
+      <xref target="I-D.pesce-ndas-morse"/> specifies that profile
+      identifiers are registered in the document specifying the
+      mapping.</t>
+
+      <t>This document requests no other IANA action. The check constant
+      denoted JS8-NDAS-MASK in <xref target="frame-types"/> is not an
+      IANA-administered value, and JS8 has no registry from which it could be
+      assigned. This document can be published with it unassigned, in which
+      case J-NATIVE uses a value configured identically at both ends of a
+      link, as <xref target="frame-types"/> already requires. If a value has
+      been agreed with the maintainers of <xref target="JS8CALL"/> by the time
+      of publication, so that no future JS8 variant will use it, the RFC
+      Editor is asked to substitute it for JS8-NDAS-MASK; otherwise the
+      placeholder and the configuration requirement stand.</t>
+
+    </section>
+
+    <section anchor="sec"><name>Security Considerations</name>
+
+      <t>The analysis of the "Security Considerations" section of <xref target="I-D.pesce-ndas-morse"/> applies
+      in full: there is no confidentiality and there must not be, call signs are
+      unauthenticated, injection and denial of service are trivial, and the
+      gateway is the real attack surface. The optional authentication extension
+      of that document may be used here, and costs four octets, half a frame.</t>
+
+      <t>Four considerations are specific to JS8.</t>
+
+      <section anchor="sec-time"><name>Time as an Attack Surface</name>
+
+        <t>A slotted mode makes the time reference a target. An attacker who can
+        influence a station's clock can prevent it communicating, and the usual
+        time sources are weakly authenticated or not authenticated at all: the
+        Network Time Protocol is commonly run without authentication, and
+        civilian GNSS signals can be spoofed with inexpensive equipment. An
+        attacker who moves a station's clock by two seconds silences it, and the
+        symptom -- no decodes on a clean channel -- is indistinguishable from a
+        propagation failure, so the station's operator is unlikely to diagnose
+        it as an attack.</t>
+
+        <t>An implementation MUST log the time source and the magnitude of every
+        adjustment it accepts, SHOULD refuse a single adjustment larger than
+        the time-error bound of <xref target="time"/> without operator
+        confirmation, and SHOULD
+        cross-check more than one time source where available. Where the drift
+        estimation of <xref target="time"/> is used, an implementation MUST NOT
+        accept a timing estimate derived from a single peer, since that peer may
+        be the attacker; it SHOULD require agreement among at least three
+        independently decoded stations.</t>
+
+      </section>
+
+      <section anchor="sec-api"><name>The JS8Call API Is Unauthenticated</name>
+
+        <t>JS8Call's TCP interface has no authentication. Any process that can
+        open a connection to it can cause the station to transmit arbitrary text
+        over the operator's call sign, which is both a regulatory exposure and a
+        means of impersonating the operator. An implementation of J-API MUST
+        NOT configure JS8Call to listen on any address other than a loopback
+        address, MUST warn the operator if it finds JS8Call listening more
+        broadly, and SHOULD refuse to operate in that configuration. Where the
+        JS8Call instance is on a different host from the NDAS implementation,
+        the connection MUST be carried over an authenticated and integrity
+        protected channel such as a Secure Shell tunnel; note that this
+        protection applies to the local link only, not to the radio path, where
+        it would be prohibited.</t>
+
+
+      </section>
+
+      <section anchor="sec-inject"><name>Injected and Spliced Burst Frames</name>
+
+        <t>A J-NATIVE frame carries no sender identity, and the burst header
+        of <xref target="burst"/> offers no protection against a third party.
+        The burst identifier is only two bits, so a recorded frame of an
+        earlier burst with the same identifier and index can be spliced into
+        a later burst and will be accepted by the burst layer; and an injected
+        frame with S set restarts reassembly, so an attacker can suppress a
+        burst at the cost of one frame. The JS8 check, and JS8-NDAS-MASK, are
+        public and protect only against channel errors. The defence lies
+        above the burst layer: the NDAS frame check sequence detects a
+        spliced PDU unless the attacker recomputes it, and only the
+        authentication extension of <xref target="I-D.pesce-ndas-morse"/>
+        resists an attacker who does. Where the channel is believed to be
+        contested, operators SHOULD use J-API-FCS rather than J-API, and
+        SHOULD enable the authentication extension with either profile.</t>
+
+      </section>
+
+      <section anchor="sec-queue"><name>Transmit Queue Exhaustion</name>
+
+        <t>Because JS8Call's transmit queue cannot be flow controlled from the
+        API and cannot easily be cancelled by the operator, a defect or an
+        attacker in the NDAS implementation can commit the station to many
+        minutes of transmission that the operator is legally responsible for and
+        cannot stop. The queue bound of <xref target="j-api-interface"/> is
+        therefore a safety requirement, not an optimization, and the
+        RECOMMENDED bound of one outstanding message SHOULD be treated as a
+        maximum rather than a default.</t>
+
+      </section>
+
+    </section>
+
+    <section anchor="open-issues" removeInRFC="true"><name>Open Issues</name>
+
+      <ol spacing="normal">
+        <li>An earlier revision asked the JS8Call maintainers for a frame type
+        value for NDAS frames. The JS8Call source shows that no such value
+        exists: every frame type and every transmission-type flag value is in
+        use, and JS8Call displays frames it cannot interpret rather than
+        discarding them (<xref target="frame-types"/>). This revision instead
+        distinguishes NDAS frames by the constant with which the check is
+        exclusive-ORed, which needs no change to JS8Call and costs no payload.
+        That is a new design and has not been implemented or tested against
+        a running JS8Call. A value for JS8-NDAS-MASK should be proposed to the
+        JS8Call maintainers once a J-NATIVE implementation exists, not
+        before.</li>
+        <li>Every throughput figure for J-API in
+        <xref target="j-api-cost"/> is still an estimate derived from the
+        published description of JS8's text encoder, not a measurement. The
+        reference implementation includes a simulated JS8Call that models slot
+        timing, frame counting and per-frame loss, and it charges a flat six
+        bits per text character because it does not have JS8's Huffman table.
+        That is enough to exercise the mapping end to end and not enough to
+        produce a throughput figure. Measuring the real encoder -- by
+        submitting calibration strings to a running JS8Call and counting the
+        frames it produces, which is the procedure
+        <xref target="calibration"/> already specifies for alphabet selection
+        -- is the next thing that should happen to this document.</li>
+        <li>No mechanism exists for a station to yield its slots to a peer with
+        a backlog (<xref target="slots"/>). The burst header has no spare
+        bits, but the three transmission-type bits of a J-NATIVE frame, which
+        this revision reserves, could carry such a signal without changing
+        it.</li>
+        <li>The interaction between the NDAS duty-cycle cap and JS8's inherent
+        63 to 84 percent per-slot duty cycle is not fully analyzed. A station
+        transmitting in every one of its allocated slots under the even/odd
+        allocation is at 42 percent of wall-clock time at Slow and Normal, and
+        less at the faster speeds, under the NDAS default of 50 percent. In a
+        three-of-four-slot asymmetric arrangement the busy station would be
+        at 63 percent at Slow and Normal and 59 percent at Fast, exceeding
+        it, and at 49 and 47 percent at JS8 40 and JS8 60, just within it.
+        The cap should probably be expressed in terms of slots rather than
+        time.</li>
+        <li>Whether a J-API implementation can reliably detect its own
+        transmissions completing, which the ARQ timers and the turn-taking of
+        <xref target="slots"/> need, is unverified. The JS8Call source emits
+        <tt>RIG.PTT</tt> and <tt>TX.FRAME</tt> events as it transmits, and
+        <xref target="JS8CALL-IMPROVED"/> adds a query for the depth of the
+        transmit queue, but their reliability for this purpose has not been
+        tested.</li>
+      </ol>
+
+    </section>
+
+    <section anchor="ack" numbered="false"><name>Acknowledgements</name>
+
+      <t>JS8 and JS8Call are the work of Jordan Sherer, KN4CRD, building on the
+      FT8 waveform of Steven Franke, K9AN, and Joseph Taylor, K1JT, and are
+      maintained by the JS8Call and JS8Call-improved contributors. Nothing in
+      this document would exist without theirs. The <xref target="JS8FILE"/>
+      project explored file transfer over JS8Call text and reached several of
+      the same conclusions about the cost of the text path.</t>
+
+    </section>
+
+  </middle>
+
+  <back>
+
+    <references>
+      <name>References</name>
+
+      <references>
+        <name>Normative References</name>
+
+        <reference anchor="RFC2119" target="https://www.rfc-editor.org/info/rfc2119">
+          <front><title>Key words for use in RFCs to Indicate Requirement Levels</title>
+            <author initials="S." surname="Bradner"/><date year="1997" month="March"/></front>
+          <seriesInfo name="BCP" value="14"/><seriesInfo name="RFC" value="2119"/>
+        </reference>
+
+        <reference anchor="RFC8174" target="https://www.rfc-editor.org/info/rfc8174">
+          <front><title>Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words</title>
+            <author initials="B." surname="Leiba"/><date year="2017" month="May"/></front>
+          <seriesInfo name="BCP" value="14"/><seriesInfo name="RFC" value="8174"/>
+        </reference>
+
+        <reference anchor="I-D.pesce-ndas-morse">
+          <front><title>Transmission of IPv4 Datagrams over International Morse Code</title>
+            <author initials="L." surname="Pesce"/><date year="2026" month="December"/></front>
+          <seriesInfo name="Internet-Draft" value="draft-pesce-ndas-morse-00"/>
+        </reference>
+
+        <reference anchor="JS8CALL" target="https://github.com/js8call/js8call/tree/v2.3.1">
+          <front><title>JS8Call, release v2.3.1</title>
+            <author initials="J." surname="Sherer"/>
+            <author><organization>JS8Call contributors</organization></author>
+            <date year="2025" month="June"/></front>
+          <refcontent>Source code, tag v2.3.1, commit
+          fd721e8b67eed84cb3c09d018205ab9a53e1a8b1</refcontent>
+        </reference>
+
+      </references>
+
+      <references>
+        <name>Informative References</name>
+
+        <reference anchor="I-D.pesce-ndas-jtty">
+          <front><title>Transmission of IPv4 Datagrams over the JTTY Digital Mode</title>
+            <author initials="L." surname="Pesce"/><date year="2026" month="December"/></front>
+          <seriesInfo name="Internet-Draft" value="draft-pesce-ndas-jtty-00"/>
+        </reference>
+
+        <reference anchor="FT4FT8" target="https://wsjt.sourceforge.io/FT4_FT8_QEX.pdf">
+          <front><title>The FT4 and FT8 Communication Protocols</title>
+            <author initials="S." surname="Franke"/><author initials="B." surname="Somerville"/>
+            <author initials="J." surname="Taylor"/><date year="2020"/></front>
+          <refcontent>QEX, July/August 2020, pp. 7-17</refcontent>
+        </reference>
+
+        <reference anchor="JS8CALL-IMPROVED" target="https://github.com/JS8Call-improved/JS8Call-improved/tree/v3.0.3">
+          <front><title>JS8Call-improved, release v3.0.3</title>
+            <author><organization>JS8Call-improved contributors</organization></author>
+            <date year="2026" month="July"/></front>
+          <refcontent>Source code, tag v3.0.3, commit
+          4c592bd9a034f18178a3e7179db92acb14939668</refcontent>
+        </reference>
+
+        <reference anchor="JS8FILE" target="https://github.com/freerainboxbox/JS8File">
+          <front><title>JS8File: efficient file encodings in JS8Call</title>
+            <author><organization>JS8File contributors</organization></author>
+            <date year="2023"/></front>
+        </reference>
+
+        <reference anchor="RFC4838" target="https://www.rfc-editor.org/info/rfc4838">
+          <front><title>Delay-Tolerant Networking Architecture</title>
+            <author initials="V." surname="Cerf"/><author initials="S." surname="Burleigh"/>
+            <author initials="A." surname="Hooke"/><author initials="L." surname="Torgerson"/>
+            <author initials="R." surname="Durst"/><author initials="K." surname="Scott"/>
+            <author initials="K." surname="Fall"/><author initials="H." surname="Weiss"/>
+            <date year="2007" month="April"/></front>
+          <seriesInfo name="RFC" value="4838"/>
+        </reference>
+
+        <reference anchor="CFR97" target="https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97">
+          <front><title>Title 47 CFR Part 97, Amateur Radio Service</title>
+            <author><organization>United States Federal Communications Commission</organization></author>
+            <date year="2026"/></front>
+        </reference>
+
+      </references>
+    </references>
+
+    <section anchor="app-impl"><name>Reference Implementation Notes</name>
+
+      <t>The reference implementation accompanying this document set provides,
+      for the JS8 mapping:</t>
+
+      <ul spacing="normal">
+        <li>a J-API client speaking the newline-delimited JSON interface over
+        TCP, with reconnection, the one-message queue bound of
+        <xref target="j-api-interface"/>, and the base-32 codec of
+        <xref target="j-api-encoding"/>;</li>
+        <li>the alphabet calibration harness of
+        <xref target="calibration"/>;</li>
+        <li>a simulated JS8Call that speaks the same JSON interface and models
+        slot timing, frame counts and loss, so that the mapping can be tested
+        end to end without JS8Call, without a radio and without a licence;</li>
+        <li>the burst segmentation layer of <xref target="burst"/>, which is
+        shared between the two profiles;</li>
+        <li>a partial J-NATIVE implementation: the burst layer and the frame
+        payload format are complete, and the LDPC(174,87) codec is not. The
+        parity table is published in the source of <xref target="JS8CALL"/>
+        (JS8.cpp), and the implementation is intended to read it from a
+        source tree at build time rather than embed a copy. Until that is
+        wired up, J-NATIVE can be exercised only against the loopback harness,
+        which does not yet implement the check constant of
+        <xref target="frame-types"/>.</li>
+      </ul>
+
+      <t>The implementation is not part of this specification and where they
+      disagree, this document governs.</t>
+
+    </section>
+
+  </back>
+</rfc>
