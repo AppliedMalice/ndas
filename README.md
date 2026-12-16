@@ -144,3 +144,10 @@ general release with JTTY yet.
 `notes/radio-modes-research.md` has every mode parameter with its source.
 [`HANDOFF.md`](HANDOFF.md) has the decisions, the measurements and the open
 items in one place.
+
+## License
+
+The reference implementation and the other files in this repository are
+licensed under the Apache License, Version 2.0; see [`LICENSE`](LICENSE).
+The Internet-Drafts in `drafts/` are submitted to the IETF and are subject to
+the IETF Trust's Legal Provisions (BCP 78 and BCP 79), as stated in each draft.
